@@ -4,11 +4,11 @@ pub mod manage;
 
 use anyhow::Result;
 
-use crate::cli::{AddArgs, AddOpts, Cli, Command, ConfigAction, Format, ListArgs};
+use crate::cli::{AddArgs, AddOpts, AgentAction, Cli, Command, ConfigAction, Format, ListArgs};
 use crate::context::Ctx;
 use crate::model::{Alias, State};
 use crate::paths::Paths;
-use crate::{config, import, prompt, setup, shells, store, suggest, ui};
+use crate::{agent, config, import, prompt, setup, shells, store, suggest, ui};
 
 pub fn run(cli: Cli) -> Result<()> {
     let ctx = Ctx {
@@ -22,7 +22,14 @@ pub fn run(cli: Cli) -> Result<()> {
     // is broken, since they're how you find and fix the problem.
     let writes_files = !matches!(
         cli.command,
-        Some(Command::Init { .. } | Command::Edit { name: None } | Command::Doctor)
+        Some(
+            Command::Init { .. }
+                | Command::Edit { name: None }
+                | Command::Doctor
+                | Command::Agent {
+                    action: Some(AgentAction::Hook { .. })
+                }
+        )
     );
     if writes_files && !ctx.dry_run {
         shells::ensure_fresh(&ctx.paths)?;
@@ -231,6 +238,17 @@ fn dispatch(ctx: &Ctx, command: Command) -> Result<()> {
             Ok(())
         }
         Command::Import(args) => import::run(ctx, args),
+        Command::Agent { action } => match action {
+            None => agent::status(ctx),
+            Some(AgentAction::Mode { mode, names }) => agent::mode(ctx, mode.mode(), names),
+            Some(AgentAction::Skill { install, remove }) => agent::skill(ctx, install, remove),
+            Some(AgentAction::Guard {
+                install,
+                remove,
+                agent,
+            }) => agent::guard(ctx, install, remove, agent),
+            Some(AgentAction::Hook { agent }) => agent::hook(ctx, agent),
+        },
         Command::Refresh => store::regenerate(&ctx.paths),
         Command::Doctor => doctor::run(ctx),
         Command::Config { action } => config_cmd(ctx, action),

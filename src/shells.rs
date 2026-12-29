@@ -94,6 +94,9 @@ pub fn write_init_files(paths: &Paths, state: &State) -> Result<()> {
         }
         store::write_atomic(&path, &text)?;
     }
+    if let Err(e) = crate::agent::refresh_skill(paths, state) {
+        crate::ui::warn(format!("couldn't update the skill for agents: {e:#}"));
+    }
     store::remember_loaded(paths)?;
     store::write_atomic(&paths.version_file(), VERSION)
 }

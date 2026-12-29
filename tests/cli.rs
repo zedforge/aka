@@ -40,6 +40,8 @@ impl Env {
             .env_remove("HISTFILE")
             .env_remove("APPDATA")
             .env_remove("ZDOTDIR")
+            .env_remove("CLAUDE_CONFIG_DIR")
+            .env_remove("CODEX_HOME")
             .env_remove("VISUAL")
             .env_remove("EDITOR");
         cmd
@@ -1233,4 +1235,64 @@ fn copied_shells_still_notice_agents() {
     assert!(out.contains("copy.sh") && !out.contains("fancy"), "{out}");
     let out = in_shell_as(&env, "zsh", &["-c"], &replay, &[]);
     assert!(out.contains("fancy"), "{out}");
+}
+
+#[test]
+fn guard_and_skill_come_and_go() {
+    let env = Env::new();
+    env.run(&["add", "t", "cargo test"]).success();
+    let settings = env.home().join(".claude/settings.json");
+    fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    let original = "{\n  \"zebra\": 1,\n  \"apple\": 2\n}\n";
+    fs::write(&settings, original).unwrap();
+
+    env.run(&["agent", "guard", "--install", "-y"]).success();
+    let text = fs::read_to_string(&settings).unwrap();
+    assert!(text.contains("agent hook claude"), "{text}");
+    assert!(
+        text.find("zebra") < text.find("apple"),
+        "order kept: {text}"
+    );
+    assert!(!env.home().join(".codex").exists(), "Codex isn't installed");
+    env.aka()
+        .args(["agent", "hook", "claude"])
+        .write_stdin(r#"{"tool_name":"Bash","tool_input":{"command":"git push -f"}}"#)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""permissionDecision":"ask""#));
+    env.run(&["agent", "guard", "--remove"]).success();
+    assert_eq!(fs::read_to_string(&settings).unwrap(), original);
+
+    fs::write(&settings, "{ // comment").unwrap();
+    env.run(&["agent", "guard", "--install", "-y"])
+        .failure()
+        .stderr(predicate::str::contains("left it alone"));
+    assert_eq!(fs::read_to_string(&settings).unwrap(), "{ // comment");
+
+    let skill = env.home().join(".agents/skills/aka-shortcuts/SKILL.md");
+    env.run(&["agent", "skill"]).success();
+    assert!(!skill.exists(), "only --install writes it");
+    env.run(&["agent", "skill", "--install"]).success();
+    env.run(&["add", "b", "cargo build"]).success();
+    let text = fs::read_to_string(&skill).unwrap();
+    assert!(
+        text.contains("cargo test") && text.contains("cargo build"),
+        "{text}"
+    );
+    env.run(&["agent", "skill", "--remove"]).success();
+    assert!(!skill.parent().unwrap().exists());
+}
+
+#[test]
+fn agent_mode_changes_are_undoable() {
+    let env = Env::new();
+    env.run(&["add", "t", "cargo test"]).success();
+    env.run(&["agent", "mode", "block", "t"]).success();
+    env.run(&["show", "t"])
+        .stdout(predicate::str::contains("agents       refused"));
+    env.run(&["agent"])
+        .stdout(predicate::str::contains("t  refused"));
+    env.run(&["undo"]).success();
+    env.run(&["show", "t"])
+        .stdout(predicate::str::contains("agents       same as you"));
 }

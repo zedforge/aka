@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use clap_complete::engine::{ArgValueCandidates, CompletionCandidate};
 
+use crate::agent::Agent;
 use crate::model::{AgentMode, Os, Shell};
 use crate::paths::Paths;
 use crate::store;
@@ -193,6 +194,12 @@ pub enum Command {
     /// Bring in aliases that are already defined in your shell profiles
     Import(ImportArgs),
 
+    /// Control what AI coding agents get from your aliases
+    Agent {
+        #[command(subcommand)]
+        action: Option<AgentAction>,
+    },
+
     /// Reload aliases.toml after it was edited by hand (the init files call this)
     #[command(hide = true)]
     Refresh,
@@ -205,6 +212,63 @@ pub enum Command {
         #[command(subcommand)]
         action: Option<ConfigAction>,
     },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AgentAction {
+    /// Choose what agents get when they use an alias
+    Mode {
+        mode: ModeChoice,
+        #[arg(required = true, add = alias_names())]
+        names: Vec<String>,
+    },
+    /// Teach agents your shortcuts with a skill (prints it unless you add --install)
+    Skill {
+        /// Write it to ~/.claude/skills and ~/.agents/skills and keep it up to date
+        #[arg(long)]
+        install: bool,
+        /// Take it away again
+        #[arg(long, conflicts_with = "install")]
+        remove: bool,
+    },
+    /// Check commands before Claude Code or Codex runs them
+    Guard {
+        /// Add the hook
+        #[arg(long)]
+        install: bool,
+        /// Take it away again
+        #[arg(long, conflicts_with = "install")]
+        remove: bool,
+        /// Only this agent (default: every one that's installed)
+        #[arg(long = "for")]
+        agent: Option<Agent>,
+    },
+    /// The hook itself: reads a command as JSON and answers
+    #[command(hide = true)]
+    Hook { agent: Agent },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ModeChoice {
+    /// Let aka decide: the real command if there is one, otherwise the alias
+    Auto,
+    /// The alias, same as you
+    Allow,
+    /// The real command the alias is named after
+    Original,
+    /// A refusal that tells the agent to ask you
+    Block,
+}
+
+impl ModeChoice {
+    pub fn mode(self) -> Option<AgentMode> {
+        match self {
+            ModeChoice::Auto => None,
+            ModeChoice::Allow => Some(AgentMode::Allow),
+            ModeChoice::Original => Some(AgentMode::Original),
+            ModeChoice::Block => Some(AgentMode::Block),
+        }
+    }
 }
 
 #[derive(Debug, Subcommand)]
