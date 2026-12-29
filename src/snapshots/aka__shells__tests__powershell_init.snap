@@ -14,8 +14,16 @@ foreach ($__aka_n in @($global:__AKA_FUNCS)) {
 Remove-Variable -Name __aka_n -ErrorAction SilentlyContinue
 $global:__AKA_FUNCS = @('clean', 'g', 'gs', 'll', 'ls', 'mkcd', 'say')
 
+function global:aka__agent {
+    if ($env:AKA_AGENT) { return $env:AKA_AGENT -ne '0' }
+    if (-not [Console]::IsErrorRedirected -and -not [Console]::IsInputRedirected) { return $false }
+    foreach ($v in 'CLAUDECODE', 'AI_AGENT', 'CODEX_THREAD_ID', 'CODEX_CI', 'CODEX_SANDBOX', 'CURSOR_AGENT', 'GEMINI_CLI', 'OPENCODE', 'CLINE_ACTIVE', 'GROK_AGENT', 'HERMES_AGENT') { if ([Environment]::GetEnvironmentVariable($v)) { return $true } }
+    return $false
+}
+if (-not $global:__AkaOriginal) { $global:__AkaOriginal = @{} }
 Remove-Item -LiteralPath 'Alias:\clean' -Force -ErrorAction SilentlyContinue
 function global:clean {
+    if (aka__agent) { Write-Error 'aka: `clean` asks a person before running, so an agent can''t use it. Ask the user to run it themselves.'; return }
     $__aka_r = Read-Host 'aka: run `rm -rf build`? [y/N]'
     if ($__aka_r -notmatch '^(y|yes)$') { return }
     rm -rf build @args
@@ -26,10 +34,11 @@ Remove-Item -LiteralPath 'Alias:\gs' -Force -ErrorAction SilentlyContinue
 function global:gs { git status @args }
 Remove-Item -LiteralPath 'Alias:\ll' -Force -ErrorAction SilentlyContinue
 function global:ll { ls -la @args }
+if (-not $global:__AkaOriginal['ls'] -and (Test-Path -LiteralPath 'Alias:\ls')) { $global:__AkaOriginal['ls'] = (Get-Item -LiteralPath 'Alias:\ls').Definition }
 Remove-Item -LiteralPath 'Alias:\ls' -Force -ErrorAction SilentlyContinue
-function global:ls { & (Get-Command -Name 'ls' -CommandType Application,Cmdlet | Select-Object -First 1) -G @args }
+function global:ls { if (aka__agent) { if ($global:__AkaOriginal['ls']) { & $global:__AkaOriginal['ls'] @args } else { & (Get-Command -Name 'ls' -CommandType Application,Cmdlet | Select-Object -First 1) @args }; return }; & (Get-Command -Name 'ls' -CommandType Application,Cmdlet | Select-Object -First 1) -G @args }
 Remove-Item -LiteralPath 'Alias:\mkcd' -Force -ErrorAction SilentlyContinue
-function global:mkcd { mkdir -p "$($args[0])" && cd "$($args[0])" }
+function global:mkcd { mkdir -p "$($args[0])"; if ($?) { cd "$($args[0])" } }
 Remove-Item -LiteralPath 'Alias:\say' -Force -ErrorAction SilentlyContinue
 function global:say { echo 'it''s' @args }
 
@@ -51,11 +60,14 @@ Remove-Variable -Name __aka_n -ErrorAction SilentlyContinue
 
 $global:__AkaInit = '/home/me/.config/aka/init.ps1'
 $global:__AkaStamp = (Get-Item -LiteralPath $global:__AkaInit -ErrorAction SilentlyContinue).LastWriteTimeUtc
-# Reload this file before each prompt if aka changed it.
+$global:__AkaData = '/home/me/.config/aka/aliases.toml'
+# Reload this file before each prompt if aka changed it, or if aliases.toml was edited.
 if (-not $global:__AkaPromptHooked) {
     $global:__AkaPromptHooked = $true
     $global:__AkaPrompt = $function:prompt
     function global:prompt {
+        $d = (Get-Item -LiteralPath $global:__AkaData -ErrorAction SilentlyContinue).LastWriteTimeUtc
+        if ($d -and $d -gt $global:__AkaStamp -and $d -ne $global:__AkaTried) { $global:__AkaTried = $d; aka refresh }
         $t = (Get-Item -LiteralPath $global:__AkaInit -ErrorAction SilentlyContinue).LastWriteTimeUtc
         if ($t -and $t -ne $global:__AkaStamp) { . $global:__AkaInit }
         & $global:__AkaPrompt

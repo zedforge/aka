@@ -443,6 +443,17 @@ fn has(shell: &str) -> bool {
 
 /// Runs a script in `shell` with aka on PATH and the test's HOME.
 fn in_shell(env: &Env, shell: &str, args: &[&str], script: &str) -> String {
+    // The tests may themselves be run by an agent, so say who's asking.
+    in_shell_as(env, shell, args, script, &[("AKA_AGENT", "0")])
+}
+
+fn in_shell_as(
+    env: &Env,
+    shell: &str,
+    args: &[&str],
+    script: &str,
+    vars: &[(&str, &str)],
+) -> String {
     let path = std::env::join_paths(std::iter::once(bin_dir()).chain(std::env::split_paths(
         &std::env::var_os("PATH").unwrap_or_default(),
     )))
@@ -457,10 +468,27 @@ fn in_shell(env: &Env, shell: &str, args: &[&str], script: &str) -> String {
         .env("BASH_SILENCE_DEPRECATION_WARNING", "1")
         .env_remove("ZDOTDIR")
         .env_remove("XDG_CONFIG_HOME")
+        .env_remove("AKA_AGENT")
+        .envs(AGENT_VARS.iter().map(|v| (*v, "")))
+        .envs(vars.iter().copied())
         .output()
         .unwrap();
     String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr)
 }
+
+const AGENT_VARS: &[&str] = &[
+    "CLAUDECODE",
+    "AI_AGENT",
+    "CODEX_THREAD_ID",
+    "CODEX_CI",
+    "CODEX_SANDBOX",
+    "CURSOR_AGENT",
+    "GEMINI_CLI",
+    "OPENCODE",
+    "CLINE_ACTIVE",
+    "GROK_AGENT",
+    "HERMES_AGENT",
+];
 
 fn prepared() -> Env {
     let env = Env::new();
@@ -1021,4 +1049,188 @@ fn suggest_proposes_aliases_from_history() {
         .assert()
         .success()
         .stdout(predicate::str::contains("docker compose").not());
+}
+
+// ------------------------------------------------------------ hand edits
+
+fn append(path: &Path, text: &str) {
+    let old = fs::read_to_string(path).unwrap_or_default();
+    fs::write(path, old + text).unwrap();
+}
+
+#[test]
+fn undo_keeps_hand_edits() {
+    let env = Env::new();
+    let file = env.root().join("aliases.toml");
+    env.run(&["add", "one", "echo 1"]).success();
+    env.run(&["add", "two", "echo 2"]).success();
+    append(&file, "\n[aliases.mine]\ncommand = \"echo mine\"\n");
+    env.run(&["undo"])
+        .success()
+        .stderr(predicate::str::contains("Kept the edits"));
+    assert_eq!(env.plain_list(), "mine\techo mine\none\techo 1\n");
+    env.run(&["undo"]).success();
+    assert_eq!(env.plain_list(), "mine\techo mine\n");
+
+    // With a change on top, the hand edit is a step of its own.
+    env.run(&["add", "three", "echo 3"]).success();
+    env.run(&["undo"]).success();
+    assert_eq!(env.plain_list(), "mine\techo mine\n");
+    env.run(&["undo"])
+        .success()
+        .stderr(predicate::str::contains("by hand"));
+    assert_eq!(env.plain_list(), "");
+}
+
+#[test]
+fn undo_saves_a_file_it_cannot_read() {
+    let env = Env::new();
+    env.run(&["add", "one", "echo 1"]).success();
+    env.run(&["add", "two", "echo 2"]).success();
+    append(&env.root().join("aliases.toml"), "[[[ my notes");
+    env.run(&["undo"]).success();
+    assert_eq!(env.plain_list(), "one\techo 1\n");
+    let copy = fs::read_to_string(env.root().join("aliases.before-undo.toml")).unwrap();
+    assert!(copy.contains("my notes"));
+}
+
+#[test]
+fn hand_edits_load_without_an_aka_command() {
+    for shell in ["bash", "zsh"] {
+        if !has(shell) {
+            continue;
+        }
+        let env = Env::new();
+        env.run(&["add", "one", "echo 1"]).success();
+        let file = env.root().join("aliases.toml");
+        append(&file, "\n[aliases.mine]\ncommand = \"echo loaded-mine\"\n");
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        fs::File::options()
+            .append(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
+        // The timestamp stays in the future, which must not loop either.
+        let script = format!("source '{}'\neval mine", init(&env, shell));
+        let out = in_shell(&env, shell, &["-i", "-c"], &script);
+        assert!(out.contains("loaded-mine"), "{shell}: {out}");
+    }
+}
+
+#[test]
+fn one_broken_alias_does_not_stop_the_rest() {
+    let env = Env::new();
+    env.run(&["add", "x1", "echo \"$1"])
+        .failure()
+        .stderr(predicate::str::contains("never closed"));
+    env.run(&["add", "good", "echo fine-here"]).success();
+    // Balanced, but not something a shell can parse.
+    env.run(&["add", "odd", "if true; echo $1"]).success();
+    append(
+        &env.root().join("aliases.toml"),
+        "\n[aliases.bad]\ncommand = 'echo \"$1'\n\n[aliases.\"x; echo INJECTED\"]\ncommand = \"ls\"\n",
+    );
+    env.run(&["doctor"])
+        .failure()
+        .stdout(predicate::str::contains("bad: left out of"));
+    for shell in ["bash", "zsh"] {
+        if !has(shell) {
+            continue;
+        }
+        let script = format!("source '{}'\neval good\ntype aka", init(&env, shell));
+        let out = in_shell(&env, shell, &["-i", "-c"], &script);
+        assert!(out.contains("fine-here"), "{shell}: {out}");
+        assert!(out.contains("function"), "{shell}: {out}");
+        assert!(!out.contains("INJECTED"), "{shell}: {out}");
+    }
+}
+
+#[test]
+fn secrets_need_a_yes() {
+    let env = Env::new();
+    env.run(&[
+        "add",
+        "api",
+        "curl -H 'Authorization: Bearer abc123def' x.test",
+    ])
+    .code(2)
+    .stderr(predicate::str::contains("password or token"));
+    assert_eq!(env.plain_list(), "");
+}
+
+// ------------------------------------------------------------ agents
+
+#[test]
+fn agents_get_the_real_command() {
+    for shell in ["bash", "zsh"] {
+        if !has(shell) {
+            continue;
+        }
+        let env = Env::new();
+        env.run(&["add", "-f", "ls", "echo fancy"]).success();
+        env.run(&["add", "-f", "cd", "echo jumped"]).success();
+        env.run(&["add", "-f", "--agents", "allow", "cat", "echo shared"])
+            .success();
+        env.run(&["add", "--agents", "block", "ship", "echo shipped"])
+            .success();
+        env.run(&["add", "--confirm", "wipe", "echo wiped"])
+            .success();
+        env.run(&["add", "hello", "echo plain-hello"]).success();
+        fs::create_dir_all(env.home().join("dir/inner-file")).unwrap();
+        let dir = env.home().join("dir").display().to_string();
+        let script = format!(
+            "source '{}'\neval \"cd '{dir}'\"\neval ls\npwd\neval cat\neval ship; echo code=$?\necho y | wipe\neval hello",
+            init(&env, shell)
+        );
+        let run = |vars: &[(&str, &str)]| in_shell_as(&env, shell, &["-i", "-c"], &script, vars);
+
+        let agent = run(&[("CLAUDECODE", "1")]);
+        assert!(agent.contains("inner-file"), "{shell}: {agent}");
+        assert!(
+            !agent.contains("fancy") && !agent.contains("jumped"),
+            "{shell}: {agent}"
+        );
+        assert!(agent.contains("shared"), "{shell}: {agent}");
+        assert!(agent.contains("code=126"), "{shell}: {agent}");
+        assert!(agent.contains("Ask the user"), "{shell}: {agent}");
+        assert!(
+            !agent.contains("wiped\n"),
+            "yes must not help: {shell}: {agent}"
+        );
+        assert!(agent.contains("plain-hello"), "{shell}: {agent}");
+
+        for person in [run(&[]), run(&[("CLAUDECODE", "1"), ("AKA_AGENT", "0")])] {
+            for text in ["fancy", "jumped", "shared", "shipped", "wiped"] {
+                assert!(person.contains(text), "{shell} {text}: {person}");
+            }
+        }
+    }
+}
+
+/// Agents copy aliases and functions out of an ordinary shell, then replay the
+/// copy in shells that do carry their variables.
+#[test]
+fn copied_shells_still_notice_agents() {
+    if !has("zsh") {
+        return;
+    }
+    let env = Env::new();
+    env.run(&["add", "-f", "ls", "echo fancy"]).success();
+    let copy = env.home().join("copy.sh");
+    let script = format!(
+        "source '{}'; {{ typeset -f; alias -L }} > '{}'",
+        init(&env, "zsh"),
+        copy.display()
+    );
+    in_shell_as(&env, "zsh", &["-i", "-c"], &script, &[]);
+    let replay = format!(
+        "source '{}'; cd '{}'; eval ls",
+        copy.display(),
+        env.home().display()
+    );
+    let out = in_shell_as(&env, "zsh", &["-c"], &replay, &[("CLAUDECODE", "1")]);
+    assert!(out.contains("copy.sh") && !out.contains("fancy"), "{out}");
+    let out = in_shell_as(&env, "zsh", &["-c"], &replay, &[]);
+    assert!(out.contains("fancy"), "{out}");
 }

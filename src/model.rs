@@ -93,6 +93,28 @@ impl fmt::Display for Os {
     }
 }
 
+/// What an AI agent gets when it uses an alias from its copy of your shell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentMode {
+    /// The alias, same as you
+    Allow,
+    /// The real command the alias is named after
+    Original,
+    /// A refusal that tells the agent to ask you
+    Block,
+}
+
+impl AgentMode {
+    pub fn describe(self) -> &'static str {
+        match self {
+            AgentMode::Allow => "same as you",
+            AgentMode::Original => "the real command",
+            AgentMode::Block => "refused",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Alias {
     pub command: String,
@@ -113,6 +135,9 @@ pub struct Alias {
     /// Ask "run this?" every time the alias is used.
     #[serde(default, skip_serializing_if = "is_false")]
     pub confirm: bool,
+    /// Unset means aka decides, see [`Alias::for_agents`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agents: Option<AgentMode>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub created_at: String,
 }
@@ -128,6 +153,7 @@ impl Alias {
             os: Vec::new(),
             locked: false,
             confirm: false,
+            agents: None,
             created_at: now(),
         }
     }
@@ -135,6 +161,20 @@ impl Alias {
     /// Uses `$1`, `$@` and the like, so it has to be a function.
     pub fn takes_args(&self) -> bool {
         crate::args::uses_placeholders(&self.command)
+    }
+
+    /// What agents get. Unless told otherwise, an alias that hides a real
+    /// command (`ls` = `eza`) steps aside, because agents use that command's own
+    /// flags. An alias that asks first is always refused: the question is for a
+    /// person, and an agent could just answer yes.
+    pub fn for_agents(&self, name: &str, is_real: impl Fn(&str) -> bool) -> AgentMode {
+        match self.agents {
+            Some(AgentMode::Allow) | None if self.confirm => AgentMode::Block,
+            Some(mode) => mode,
+            // `sudo = "sudo "` only makes the shell expand the next word too
+            None if !self.command.ends_with(' ') && is_real(name) => AgentMode::Original,
+            None => AgentMode::Allow,
+        }
     }
 
     pub fn applies_to(&self, shell: Shell, os: Os) -> bool {
@@ -157,6 +197,12 @@ impl Alias {
         }
         if self.takes_args() {
             notes.push("takes arguments".to_string());
+        }
+        match self.agents {
+            Some(AgentMode::Allow) => notes.push("agents too".to_string()),
+            Some(AgentMode::Original) => notes.push("not for agents".to_string()),
+            Some(AgentMode::Block) => notes.push("blocked for agents".to_string()),
+            None => {}
         }
         if !self.shells.is_empty() {
             notes.push(join(&self.shells, "/") + " only");

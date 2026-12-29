@@ -44,6 +44,17 @@ impl Paths {
         self.root.join("config.toml")
     }
 
+    /// aliases.toml as aka's last change left it. A difference means it was
+    /// edited by hand or synced since.
+    pub fn last_change_file(&self) -> PathBuf {
+        self.root.join(".last-change.toml")
+    }
+
+    /// aliases.toml as it was when the init files were generated.
+    pub fn loaded_file(&self) -> PathBuf {
+        self.root.join(".loaded.toml")
+    }
+
     pub fn trash_file(&self) -> PathBuf {
         self.root.join("trash.toml")
     }

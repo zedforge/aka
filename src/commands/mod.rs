@@ -225,11 +225,13 @@ fn dispatch(ctx: &Ctx, command: Command) -> Result<()> {
                 init_path: &path,
                 completer: &completer,
                 os: crate::model::Os::current(),
+                is_real: crate::safety::is_real_command,
             };
             ui::print(shells::render(shell, &state, &rc).trim_end());
             Ok(())
         }
         Command::Import(args) => import::run(ctx, args),
+        Command::Refresh => store::regenerate(&ctx.paths),
         Command::Doctor => doctor::run(ctx),
         Command::Config { action } => config_cmd(ctx, action),
     }

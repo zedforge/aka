@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use clap_complete::engine::{ArgValueCandidates, CompletionCandidate};
 
-use crate::model::{Os, Shell};
+use crate::model::{AgentMode, Os, Shell};
 use crate::paths::Paths;
 use crate::store;
 
@@ -193,6 +193,10 @@ pub enum Command {
     /// Bring in aliases that are already defined in your shell profiles
     Import(ImportArgs),
 
+    /// Reload aliases.toml after it was edited by hand (the init files call this)
+    #[command(hide = true)]
+    Refresh,
+
     /// Check that everything is set up and healthy
     Doctor,
 
@@ -272,6 +276,10 @@ pub struct AddOpts {
     /// Ask "run this?" every time it's used
     #[arg(long)]
     pub confirm: bool,
+
+    /// What AI agents get when they use it
+    #[arg(long, value_enum)]
+    pub agents: Option<AgentMode>,
 }
 
 /// Options that can follow a quoted command: `aka add gs "git status" -d note`.
@@ -304,6 +312,7 @@ impl AddArgs {
         o.os.extend(t.os);
         o.lock |= t.lock;
         o.confirm |= t.confirm;
+        o.agents = t.agents.or(o.agents);
         Ok(Some(trailing.global))
     }
 
@@ -332,6 +341,7 @@ impl AddArgs {
                     "--os",
                     "--lock",
                     "--confirm",
+                    "--agents",
                 ]
                 .iter()
                 .any(|f| t == f || t.starts_with(&format!("{f}=")))

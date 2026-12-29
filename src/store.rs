@@ -157,12 +157,63 @@ fn commit(ctx: &Ctx, state: &State, message: &str) -> Result<bool> {
         ui::hint(format!("Dry run: would {message}. Nothing was saved."));
         return Ok(false);
     }
+    record_hand_edits(&ctx.paths)?;
     let id = snapshot(&ctx.paths)?;
     save(&ctx.paths, state)?;
+    remember_change(&ctx.paths, &read_text(&ctx.paths.aliases_file())?)?;
     append_history(&ctx.paths, &id, message)?;
     shells::write_init_files(&ctx.paths, state)?;
     prune_snapshots(&ctx.paths)?;
     Ok(true)
+}
+
+/// The file's text, or an empty string when it doesn't exist.
+fn read_text(path: &Path) -> Result<String> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(e).with_context(|| format!("couldn't read {}", path.display())),
+    }
+}
+
+fn remember_change(paths: &Paths, text: &str) -> Result<()> {
+    write_private(&paths.last_change_file(), text)
+}
+
+/// Like [`write_atomic`], for files only this user should be able to read.
+pub fn write_private(path: &Path, text: &str) -> Result<()> {
+    // write_atomic creates new files as 0600
+    write_atomic(path, text)
+}
+
+/// Gives edits made outside aka their own history entry before the next change
+/// lands on top of them. Otherwise undoing twice would quietly drop them.
+fn record_hand_edits(paths: &Paths) -> Result<()> {
+    let Ok(last) = fs::read_to_string(paths.last_change_file()) else {
+        return Ok(());
+    };
+    if read_text(&paths.aliases_file())? == last {
+        return Ok(());
+    }
+    let id = snapshot(paths)?;
+    write_atomic(&paths.backups_dir().join(&id).join("aliases.toml"), &last)?;
+    append_history(paths, &id, "edit aliases.toml by hand")
+}
+
+/// `target` with every edit made between `last` and `current` applied on top.
+fn keep_hand_edits(target: &AliasFile, last: &AliasFile, current: &AliasFile) -> AliasFile {
+    let mut out = target.clone();
+    for (name, alias) in &current.aliases {
+        if last.aliases.get(name) != Some(alias) {
+            out.aliases.insert(name.clone(), alias.clone());
+        }
+    }
+    for name in last.aliases.keys() {
+        if !current.aliases.contains_key(name) {
+            out.aliases.remove(name);
+        }
+    }
+    out
 }
 
 /// The first locked alias that a change would modify or remove. Only turning
@@ -208,6 +259,24 @@ pub fn repair(ctx: &Ctx, fix: impl FnOnce(&str) -> Result<AliasFile>) -> Result<
 /// so it never writes init files from a copy that another process just changed.
 pub fn regenerate(paths: &Paths) -> Result<()> {
     with_lock(paths, || shells::write_init_files(paths, &load(paths)?))
+}
+
+/// True when aliases.toml changed since the init files were generated, because
+/// someone edited it by hand or a dotfiles repo updated it.
+pub fn edited_since_load(paths: &Paths) -> bool {
+    match (
+        read_text(&paths.aliases_file()),
+        fs::read_to_string(paths.loaded_file()),
+    ) {
+        (Ok(now), Ok(loaded)) => now != loaded,
+        (Ok(now), Err(_)) => !now.is_empty(),
+        _ => false,
+    }
+}
+
+/// Notes which aliases.toml the init files were generated from.
+pub fn remember_loaded(paths: &Paths) -> Result<()> {
+    write_private(&paths.loaded_file(), &read_text(&paths.aliases_file())?)
 }
 
 /// Copies the current data files into `backups/<id>/`. Files that don't exist
@@ -337,12 +406,40 @@ pub fn undo(ctx: &Ctx) -> Result<String> {
             ));
             return Ok(last.message);
         }
+        // Edits made by hand since that change aren't part of it, so they stay.
+        let current = read_text(&ctx.paths.aliases_file())?;
+        let edited = fs::read_to_string(ctx.paths.last_change_file())
+            .ok()
+            .filter(|last| *last != current);
         for file in [ctx.paths.aliases_file(), ctx.paths.trash_file()] {
             let saved = dir.join(file.file_name().unwrap());
             if saved.exists() {
                 write_atomic(&file, &fs::read_to_string(&saved)?)?;
             } else {
                 clear_file(&file)?;
+            }
+        }
+        remember_change(&ctx.paths, &read_text(&ctx.paths.aliases_file())?)?;
+        if let Some(last) = edited {
+            let parsed = (
+                toml::from_str::<AliasFile>(&last),
+                toml::from_str::<AliasFile>(&current),
+                load(&ctx.paths),
+            );
+            if let (Ok(last), Ok(current), Ok(target)) = parsed {
+                let merged = keep_hand_edits(&target.aliases, &last, &current);
+                if merged != target.aliases {
+                    write_toml(&ctx.paths.aliases_file(), &merged)?;
+                    ui::hint("Kept the edits you made to aliases.toml by hand.");
+                }
+            } else {
+                // Can't tell the edits apart, so at least don't lose the text.
+                let copy = ctx.paths.root.join("aliases.before-undo.toml");
+                write_private(&copy, &current)?;
+                ui::hint(format!(
+                    "Your edited aliases.toml is saved as {}.",
+                    ctx.paths.pretty(&copy)
+                ));
             }
         }
         let rest: String = entries

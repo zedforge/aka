@@ -6,7 +6,9 @@
 //! 3. defines an `aka` wrapper that re-sources this file after every call, so changes show up
 //!    in the current session (PowerShell uses a prompt hook instead, so native completion keeps
 //!    working on `aka.exe`)
-//! 4. registers tab completion for `aka` and passes completion through to the aliased commands
+//! 4. gives AI agents the real command behind aliases that hide one
+//! 5. picks up edits made to aliases.toml outside aka
+//! 6. registers tab completion for `aka` and passes completion through to the aliased commands
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -15,7 +17,7 @@ use anyhow::Result;
 use clap_complete::env::EnvCompleter;
 
 use crate::args::{Style, translate};
-use crate::model::{Alias, Os, Shell, State};
+use crate::model::{AgentMode, Alias, Os, Shell, State};
 use crate::paths::Paths;
 use crate::{safety, store};
 
@@ -28,7 +30,28 @@ pub struct RenderCtx<'a> {
     /// Absolute path of the aka binary, called by the completion scripts.
     pub completer: &'a str,
     pub os: Os,
+    /// Whether a name is already a command, see [`Alias::for_agents`].
+    pub is_real: fn(&str) -> bool,
 }
+
+/// Variables that AI coding agents set for the commands they run.
+pub const AGENT_VARS: &[&str] = &[
+    "CLAUDECODE",
+    "AI_AGENT",
+    "CODEX_THREAD_ID",
+    "CODEX_CI",
+    "CODEX_SANDBOX",
+    "CURSOR_AGENT",
+    "GEMINI_CLI",
+    "OPENCODE",
+    "CLINE_ACTIVE",
+    "GROK_AGENT",
+    "HERMES_AGENT",
+];
+
+/// Prefix for helper functions that aliases point at. Agents copy your aliases
+/// and functions but some skip names starting with `_`, so this one doesn't.
+const HELPER: &str = "aka__";
 
 pub fn render(shell: Shell, state: &State, rc: &RenderCtx) -> String {
     let entries: Vec<(&str, &Alias)> = state
@@ -36,6 +59,8 @@ pub fn render(shell: Shell, state: &State, rc: &RenderCtx) -> String {
         .aliases
         .iter()
         .filter(|(_, a)| a.applies_to(shell, rc.os))
+        // One entry the shell can't read would stop the whole file from loading.
+        .filter(|(n, a)| safety::unloadable(n, &a.command, shell).is_none())
         .map(|(n, a)| (n.as_str(), a))
         .collect();
     let mut out = format!(
@@ -60,6 +85,7 @@ pub fn write_init_files(paths: &Paths, state: &State) -> Result<()> {
             init_path: &path,
             completer: &completer,
             os: Os::current(),
+            is_real: safety::is_real_command,
         };
         let mut text = render(shell, state, &rc);
         if shell == Shell::Powershell {
@@ -68,6 +94,7 @@ pub fn write_init_files(paths: &Paths, state: &State) -> Result<()> {
         }
         store::write_atomic(&path, &text)?;
     }
+    store::remember_loaded(paths)?;
     store::write_atomic(&paths.version_file(), VERSION)
 }
 
@@ -80,6 +107,7 @@ pub fn init_files_current(paths: &Paths, state: &State) -> bool {
             init_path: &path,
             completer: &completer,
             os: Os::current(),
+            is_real: safety::is_real_command,
         };
         std::fs::read_to_string(&path)
             .map(|text| text.trim_start_matches(BOM) == render(shell, state, &rc))
@@ -92,7 +120,10 @@ pub fn init_files_current(paths: &Paths, state: &State) -> bool {
 pub fn ensure_fresh(paths: &Paths) -> Result<()> {
     let current = std::fs::read_to_string(paths.version_file()).unwrap_or_default();
     let missing = Shell::ALL.iter().any(|&s| !paths.init_file(s).exists());
-    if current.trim() != VERSION || missing {
+    let outdated = current.trim() != VERSION || missing;
+    // A broken aliases.toml is reported by the command itself, and `aka undo`
+    // has to keep working then.
+    if outdated || (store::edited_since_load(paths) && store::load(paths).is_ok()) {
         store::regenerate(paths)?;
     }
     Ok(())
@@ -185,6 +216,34 @@ fn guard_self_calls(name: &str, command: &str, self_call: &str) -> String {
     out
 }
 
+/// How to run the real command called `name`, skipping aliases and functions.
+fn real_call(name: &str, shell: Shell) -> String {
+    match shell {
+        // In zsh, `command cd` looks for a program called cd.
+        Shell::Zsh | Shell::Fish if SHELL_BUILTINS.contains(&name) => format!("builtin {name}"),
+        Shell::Powershell => format!(
+            "& (Get-Command -Name {} -CommandType Application,Cmdlet | Select-Object -First 1)",
+            ps_quote(name)
+        ),
+        _ => format!("command {name}"),
+    }
+}
+
+/// Builtins both zsh and fish have.
+const SHELL_BUILTINS: &[&str] = &[
+    "cd", "echo", "pwd", "test", "true", "false", "type", "history", "jobs", "fg", "bg", "wait",
+    "disown", "ulimit", "printf", "read", "command", "exit",
+];
+
+fn refusal(name: &str, alias: &Alias) -> String {
+    let why = if alias.confirm {
+        "asks a person before running"
+    } else {
+        "is blocked for AI agents"
+    };
+    format!("aka: `{name}` {why}, so an agent can't use it. Ask the user to run it themselves.")
+}
+
 fn confirm_question(command: &str) -> String {
     format!("aka: run `{command}`? [y/N] ")
 }
@@ -201,14 +260,14 @@ fn bash(out: &mut String, entries: &[(&str, &Alias)], rc: &RenderCtx) {
          unset __aka_n\n",
     );
     let _ = writeln!(out, "__AKA_ALIASES={}", sh_quote(&names(&aliases)));
-    let _ = writeln!(out, "__AKA_FUNCS={}\n", sh_quote(&names(&funcs)));
+    let _ = writeln!(
+        out,
+        "__AKA_FUNCS={}\n",
+        sh_quote(&function_names(&funcs, &aliases, rc))
+    );
 
-    for (name, alias) in &aliases {
-        let _ = writeln!(out, "alias {name}={}", sh_quote(&alias.command));
-    }
-    for (name, alias) in &funcs {
-        posix_function(out, name, alias);
-    }
+    out.push_str(&agent_check_posix());
+    posix_definitions(out, &funcs, &aliases, Shell::Bash, rc);
 
     let _ = write!(
         out,
@@ -246,6 +305,7 @@ fn bash(out: &mut String, entries: &[(&str, &Alias)], rc: &RenderCtx) {
         }
     }
     out.push_str("fi\n");
+    out.push_str(&reload_if_edited(rc));
 }
 
 /// Completes `gco <TAB>` the way `git checkout <TAB>` would: rewrites the
@@ -292,14 +352,14 @@ fn zsh(out: &mut String, entries: &[(&str, &Alias)], rc: &RenderCtx) {
          unset __aka_n\n",
     );
     let _ = writeln!(out, "__AKA_ALIASES={}", sh_quote(&names(&aliases)));
-    let _ = writeln!(out, "__AKA_FUNCS={}\n", sh_quote(&names(&funcs)));
+    let _ = writeln!(
+        out,
+        "__AKA_FUNCS={}\n",
+        sh_quote(&function_names(&funcs, &aliases, rc))
+    );
 
-    for (name, alias) in &aliases {
-        let _ = writeln!(out, "alias {name}={}", sh_quote(&alias.command));
-    }
-    for (name, alias) in &funcs {
-        posix_function(out, name, alias);
-    }
+    out.push_str(&agent_check_posix());
+    posix_definitions(out, &funcs, &aliases, Shell::Zsh, rc);
 
     let _ = write!(
         out,
@@ -318,6 +378,13 @@ fn zsh(out: &mut String, entries: &[(&str, &Alias)], rc: &RenderCtx) {
             let _ = writeln!(out, "compdef {name}={cmd}");
         }
     }
+    for (name, alias) in &aliases {
+        if needs_helper(name, alias, rc)
+            && let Some(cmd) = safety::first_words(&alias.command).first()
+        {
+            let _ = writeln!(out, "compdef {HELPER}{name}={cmd}");
+        }
+    }
     // Show each alias with its description when completing a command name.
     // zsh lists plain aliases without any, so aka adds its own group ahead of
     // the usual command completion (kept in __aka_command_prev).
@@ -330,6 +397,7 @@ fn zsh(out: &mut String, entries: &[(&str, &Alias)], rc: &RenderCtx) {
         .collect();
     let _ = write!(out, "__aka_descs=({})\n{ZSH_DESCRIBE}", descs.join(" "));
     out.push_str("fi\n");
+    out.push_str(&reload_if_edited(rc));
 }
 
 const ZSH_DESCRIBE: &str = r#"if [[ ${_comps[-command-]} != _aka_command ]]; then
@@ -344,9 +412,98 @@ compdef _aka_command -command-
 zstyle ':completion:*:-command-:*:aliases' ignored-patterns ${=__AKA_ALIASES}
 "#;
 
-/// A bash/zsh function, for aliases that ask before running or take arguments.
-fn posix_function(out: &mut String, name: &str, alias: &Alias) {
-    let _ = writeln!(out, "unalias {name} 2>/dev/null\nfunction {name} {{");
+/// Defines `aka__agent`, which succeeds when an AI agent is running the command.
+/// It's checked on every use, not while loading: agents copy a shell's aliases
+/// before they set the variables that identify them. Someone typing in an IDE
+/// terminal can have those variables too, so a terminal means a person.
+fn agent_check_posix() -> String {
+    let vars: String = AGENT_VARS.iter().map(|v| format!("${{{v}-}}")).collect();
+    format!(
+        "function {HELPER}agent {{\n  \
+           case \"${{AKA_AGENT-}}\" in 0) return 1 ;; ?*) return 0 ;; esac\n  \
+           case \"$-\" in *i*) if [ -t 2 ]; then return 1; fi ;; esac\n  \
+           [ -n \"{vars}\" ]\n\
+         }}\n"
+    )
+}
+
+/// Loads edits made outside aka. The common case is one timestamp comparison,
+/// so opening a terminal still doesn't start another program.
+fn reload_if_edited(rc: &RenderCtx) -> String {
+    let init = sh_quote(&rc.init_path.display().to_string());
+    let data = sh_quote(
+        &rc.init_path
+            .with_file_name("aliases.toml")
+            .display()
+            .to_string(),
+    );
+    format!(
+        "\nif [ -z \"${{__AKA_RELOADING-}}\" ] && [ {data} -nt {init} ]; then\n  \
+           __AKA_RELOADING=1\n  \
+           if command aka refresh; then . {init}; fi\n  \
+           unset __AKA_RELOADING\n\
+         fi\n"
+    )
+}
+
+/// Whether a plain alias has to go through a helper function, because agents
+/// get something else than you do.
+fn needs_helper(name: &str, alias: &Alias, rc: &RenderCtx) -> bool {
+    // `ls = echo $(ls)`: the inner call would find the alias again, and a
+    // function has no protection against calling itself.
+    let calls_itself = (alias.command.contains("$(") || alias.command.contains('`'))
+        && alias.command.contains(name);
+    !calls_itself && alias.for_agents(name, rc.is_real) != AgentMode::Allow
+}
+
+fn posix_definitions(
+    out: &mut String,
+    funcs: &[(&str, &Alias)],
+    aliases: &[(&str, &Alias)],
+    shell: Shell,
+    rc: &RenderCtx,
+) {
+    for (name, alias) in aliases {
+        if needs_helper(name, alias, rc) {
+            // An alias pointing at a helper, not a function called `ls`: your
+            // other functions and plugins keep calling the real ls.
+            posix_function(out, &format!("{HELPER}{name}"), name, alias, shell, rc);
+            let _ = writeln!(out, "alias {name}={HELPER}{name}");
+        } else {
+            let _ = writeln!(out, "alias {name}={}", sh_quote(&alias.command));
+        }
+    }
+    for (name, alias) in funcs {
+        let _ = writeln!(out, "unalias {name} 2>/dev/null");
+        posix_function(out, name, name, alias, shell, rc);
+    }
+}
+
+/// A bash/zsh function, for aliases that ask before running, take arguments, or
+/// do something else for agents.
+fn posix_function(
+    out: &mut String,
+    function: &str,
+    name: &str,
+    alias: &Alias,
+    shell: Shell,
+    rc: &RenderCtx,
+) {
+    let _ = writeln!(out, "function {function} {{");
+    let real = real_call(name, shell);
+    match alias.for_agents(name, rc.is_real) {
+        AgentMode::Allow => {}
+        AgentMode::Original => {
+            let _ = writeln!(out, "  if {HELPER}agent; then {real} \"$@\"; return $?; fi");
+        }
+        AgentMode::Block => {
+            let _ = writeln!(
+                out,
+                "  if {HELPER}agent; then printf '%s\\n' {} >&2; return 126; fi",
+                sh_quote(&refusal(name, alias))
+            );
+        }
+    }
     if alias.confirm {
         let _ = write!(
             out,
@@ -357,17 +514,28 @@ fn posix_function(out: &mut String, name: &str, alias: &Alias) {
             sh_quote(&confirm_question(&alias.command))
         );
     }
+    // eval keeps a command the shell can't parse from breaking this whole
+    // file: the error shows up when that one alias runs.
     let _ = writeln!(
         out,
-        "  {}\n}}",
-        body(
-            name,
-            alias,
-            "\"$@\"",
-            &format!("command {name}"),
-            Style::Posix
-        )
+        "  eval {}\n}}",
+        sh_quote(&body(name, alias, "\"$@\"", &real, Style::Posix))
     );
+}
+
+/// Every function the init file defines for these aliases, so the next load
+/// can remove them first.
+fn function_names(funcs: &[(&str, &Alias)], aliases: &[(&str, &Alias)], rc: &RenderCtx) -> String {
+    let helpers = aliases
+        .iter()
+        .filter(|(n, a)| needs_helper(n, a, rc))
+        .map(|(n, _)| format!("{HELPER}{n}"));
+    funcs
+        .iter()
+        .map(|(n, _)| n.to_string())
+        .chain(helpers)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 // ---------------------------------------------------------------- fish
@@ -384,48 +552,9 @@ fn fish(out: &mut String, entries: &[(&str, &Alias)], rc: &RenderCtx) {
     }
     out.push_str("\n\n");
 
+    out.push_str(&agent_check_fish());
     for (name, alias) in entries {
-        let description = alias
-            .description
-            .clone()
-            .unwrap_or_else(|| alias.command.clone());
-        let _ = write!(out, "function {name}");
-        // `--wraps` gives the function the wrapped command's completions. Skip it for
-        // `ls='ls -G'` style aliases, where fish would complete the function with itself.
-        if !safety::is_wrapper(name, &alias.command) {
-            // An alias with arguments completes like the program it starts with.
-            let wraps = if alias.takes_args() {
-                safety::first_words(&alias.command)
-                    .into_iter()
-                    .next()
-                    .unwrap_or_default()
-            } else {
-                alias.command.clone()
-            };
-            if !wraps.is_empty() {
-                let _ = write!(out, " --wraps {}", fish_quote(&wraps));
-            }
-        }
-        let _ = writeln!(out, " --description {}", fish_quote(&description));
-        if alias.confirm {
-            let _ = write!(
-                out,
-                "    read --prompt-str {} --local __aka_r\n    or return 1\n    \
-                 if not string match --quiet --ignore-case --regex '^(y|yes)$' -- $__aka_r\n        return 1\n    end\n",
-                fish_quote(&confirm_question(&alias.command))
-            );
-        }
-        let _ = writeln!(
-            out,
-            "    {}\nend",
-            body(
-                name,
-                alias,
-                "$argv",
-                &format!("command {name}"),
-                Style::Fish
-            )
-        );
+        fish_function(out, name, alias, rc);
     }
 
     let _ = write!(
@@ -438,12 +567,103 @@ fn fish(out: &mut String, entries: &[(&str, &Alias)], rc: &RenderCtx) {
         "\nif status is-interactive\n    complete --erase --command aka\n    {}\nend\n",
         registration(&clap_complete::env::Fish, rc)
     );
+    let data = fish_quote(
+        &rc.init_path
+            .with_file_name("aliases.toml")
+            .display()
+            .to_string(),
+    );
+    // Older versions of fish don't know -nt. They pick up edits on the next aka command.
+    let _ = write!(
+        out,
+        "\nif not set --query __AKA_RELOADING; and test {data} -nt {init} 2>/dev/null\n    \
+           set --global __AKA_RELOADING 1\n    \
+           command aka refresh; and source {init}\n    \
+           set --erase __AKA_RELOADING\n\
+         end\n"
+    );
+}
+
+/// The fish version of `aka__agent`, see [`agent_check_posix`].
+fn agent_check_fish() -> String {
+    format!(
+        "function {HELPER}agent\n    \
+           if set --query AKA_AGENT; and test -n \"$AKA_AGENT\"\n        \
+             test \"$AKA_AGENT\" != 0\n        return\n    end\n    \
+           if status is-interactive; and isatty stderr\n        return 1\n    end\n    \
+           for __aka_v in {}\n        \
+             if set --query $__aka_v; and test -n \"$$__aka_v\"\n            return 0\n        end\n    \
+           end\n    return 1\n\
+         end\n",
+        AGENT_VARS.join(" ")
+    )
+}
+
+fn fish_function(out: &mut String, name: &str, alias: &Alias, rc: &RenderCtx) {
+    let description = alias
+        .description
+        .clone()
+        .unwrap_or_else(|| alias.command.clone());
+    let _ = write!(out, "function {name}");
+    // `--wraps` gives the function the wrapped command's completions. Skip it for
+    // `ls='ls -G'` style aliases, where fish would complete the function with itself.
+    if !safety::is_wrapper(name, &alias.command) {
+        // An alias with arguments completes like the program it starts with.
+        let wraps = if alias.takes_args() {
+            safety::first_words(&alias.command)
+                .into_iter()
+                .next()
+                .unwrap_or_default()
+        } else {
+            alias.command.clone()
+        };
+        if !wraps.is_empty() {
+            let _ = write!(out, " --wraps {}", fish_quote(&wraps));
+        }
+    }
+    let _ = writeln!(out, " --description {}", fish_quote(&description));
+    let real = real_call(name, Shell::Fish);
+    match alias.for_agents(name, rc.is_real) {
+        AgentMode::Allow => {}
+        AgentMode::Original => {
+            let _ = writeln!(
+                out,
+                "    if {HELPER}agent\n        {real} $argv\n        return\n    end"
+            );
+        }
+        AgentMode::Block => {
+            let _ = writeln!(
+                out,
+                "    if {HELPER}agent\n        echo {} >&2\n        return 126\n    end",
+                fish_quote(&refusal(name, alias))
+            );
+        }
+    }
+    if alias.confirm {
+        let _ = write!(
+            out,
+            "    read --prompt-str {} --local __aka_r\n    or return 1\n    \
+                 if not string match --quiet --ignore-case --regex '^(y|yes)$' -- $__aka_r\n        return 1\n    end\n",
+            fish_quote(&confirm_question(&alias.command))
+        );
+    }
+    let _ = writeln!(
+        out,
+        "    {}\nend",
+        body(name, alias, "$argv", &real, Style::Fish)
+    );
 }
 
 // ---------------------------------------------------------------- PowerShell
 
 fn powershell(out: &mut String, entries: &[(&str, &Alias)], rc: &RenderCtx) {
     let init = ps_quote(&rc.init_path.display().to_string());
+    let data = ps_quote(
+        &rc.init_path
+            .with_file_name("aliases.toml")
+            .display()
+            .to_string(),
+    );
 
     out.push_str(
         "foreach ($__aka_n in @($global:__AKA_FUNCS)) {\n    \
@@ -464,7 +684,32 @@ fn powershell(out: &mut String, entries: &[(&str, &Alias)], rc: &RenderCtx) {
     // same name (gp, gc, ls...) would win over functions, so they're dropped
     // for the session.
     let mut expansions = Vec::new();
+    let _ = write!(
+        out,
+        "function global:{HELPER}agent {{\n    \
+           if ($env:AKA_AGENT) {{ return $env:AKA_AGENT -ne '0' }}\n    \
+           if (-not [Console]::IsErrorRedirected -and -not [Console]::IsInputRedirected) {{ return $false }}\n    \
+           foreach ($v in {}) {{ if ([Environment]::GetEnvironmentVariable($v)) {{ return $true }} }}\n    \
+           return $false\n\
+         }}\n\
+         if (-not $global:__AkaOriginal) {{ $global:__AkaOriginal = @{{}} }}\n",
+        AGENT_VARS
+            .iter()
+            .map(|v| ps_quote(v))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
     for (name, alias) in entries {
+        let mode = alias.for_agents(name, rc.is_real);
+        if mode == AgentMode::Original {
+            // On Windows `ls` is itself an alias, so remember what it ran.
+            let _ = writeln!(
+                out,
+                "if (-not $global:__AkaOriginal[{0}] -and (Test-Path -LiteralPath {1})) {{ $global:__AkaOriginal[{0}] = (Get-Item -LiteralPath {1}).Definition }}",
+                ps_quote(name),
+                ps_quote(&format!("Alias:\\{name}"))
+            );
+        }
         let _ = writeln!(
             out,
             "Remove-Item -LiteralPath {} -Force -ErrorAction SilentlyContinue",
@@ -480,20 +725,35 @@ fn powershell(out: &mut String, entries: &[(&str, &Alias)], rc: &RenderCtx) {
             name,
             alias,
             "@args",
-            &format!(
-                "& (Get-Command -Name {} -CommandType Application,Cmdlet | Select-Object -First 1)",
-                ps_quote(name)
-            ),
+            &real_call(name, Shell::Powershell),
             Style::Powershell,
         );
+        let call = powershell_chain(&call);
+        let call = match mode {
+            AgentMode::Allow => call,
+            AgentMode::Original => format!(
+                "if ({HELPER}agent) {{ if ($global:__AkaOriginal[{0}]) {{ & $global:__AkaOriginal[{0}] @args }} else {{ {1} @args }}; return }}; {call}",
+                ps_quote(name),
+                real_call(name, Shell::Powershell)
+            ),
+            // For `confirm` the refusal has to come before the question.
+            AgentMode::Block if alias.confirm => call,
+            AgentMode::Block => format!("{}; {call}", powershell_refusal(name, alias)),
+        };
         if alias.confirm {
             let _ = write!(
                 out,
                 "function global:{name} {{\n    \
+                   {}\n    \
                    $__aka_r = Read-Host {}\n    \
                    if ($__aka_r -notmatch '^(y|yes)$') {{ return }}\n    \
                    {call}\n\
                  }}\n",
+                if mode == AgentMode::Block {
+                    powershell_refusal(name, alias)
+                } else {
+                    String::new()
+                },
                 // Read-Host adds its own ": " after the question
                 ps_quote(&format!("aka: run `{}`? [y/N]", alias.command))
             );
@@ -514,11 +774,14 @@ fn powershell(out: &mut String, entries: &[(&str, &Alias)], rc: &RenderCtx) {
         out,
         "\n$global:__AkaInit = {init}\n\
          $global:__AkaStamp = (Get-Item -LiteralPath $global:__AkaInit -ErrorAction SilentlyContinue).LastWriteTimeUtc\n\
-         # Reload this file before each prompt if aka changed it.\n\
+         $global:__AkaData = {data}\n\
+         # Reload this file before each prompt if aka changed it, or if aliases.toml was edited.\n\
          if (-not $global:__AkaPromptHooked) {{\n    \
            $global:__AkaPromptHooked = $true\n    \
            $global:__AkaPrompt = $function:prompt\n    \
            function global:prompt {{\n        \
+             $d = (Get-Item -LiteralPath $global:__AkaData -ErrorAction SilentlyContinue).LastWriteTimeUtc\n        \
+             if ($d -and $d -gt $global:__AkaStamp -and $d -ne $global:__AkaTried) {{ $global:__AkaTried = $d; aka refresh }}\n        \
              $t = (Get-Item -LiteralPath $global:__AkaInit -ErrorAction SilentlyContinue).LastWriteTimeUtc\n        \
              if ($t -and $t -ne $global:__AkaStamp) {{ . $global:__AkaInit }}\n        \
              & $global:__AkaPrompt\n    \
@@ -526,6 +789,70 @@ fn powershell(out: &mut String, entries: &[(&str, &Alias)], rc: &RenderCtx) {
          }}\n\n{}\n",
         registration(&clap_complete::env::Powershell, rc)
     );
+}
+
+fn powershell_refusal(name: &str, alias: &Alias) -> String {
+    format!(
+        "if ({HELPER}agent) {{ Write-Error {}; return }}",
+        ps_quote(&refusal(name, alias))
+    )
+}
+
+/// Windows PowerShell 5.1 has no `&&` or `||`, and one of them anywhere in the
+/// init file would stop all of it from loading. A chain of only `&&` or only
+/// `||` becomes nested ifs, which every version runs the same way. Anything
+/// mixed is kept as text and only parsed when that alias runs.
+fn powershell_chain(command: &str) -> String {
+    let (parts, operators, nested) = split_chain(command);
+    if operators.is_empty() {
+        return command.to_string();
+    }
+    let test = match operators[0] {
+        "&&" => "$?",
+        _ => "-not $?",
+    };
+    if nested || operators.iter().any(|o| *o != operators[0]) || command.contains(';') {
+        return format!("Invoke-Expression {}", ps_quote(command));
+    }
+    let last = parts.len() - 1;
+    let mut out = String::new();
+    for (i, part) in parts.iter().enumerate() {
+        out.push_str(part.trim());
+        if i < last {
+            let _ = write!(out, "; if ({test}) {{ ");
+        }
+    }
+    out.push_str(&" }".repeat(last));
+    out
+}
+
+/// Splits at `&&` and `||` outside quotes. The last value is true when one sits
+/// inside brackets, where splitting isn't possible.
+fn split_chain(command: &str) -> (Vec<&str>, Vec<&str>, bool) {
+    let (mut parts, mut operators, mut nested) = (Vec::new(), Vec::new(), false);
+    let (mut start, mut depth, mut quote) = (0, 0i32, None);
+    let bytes = command.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match (quote, bytes[i]) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, c @ (b'\'' | b'"')) => quote = Some(c),
+            (None, b'(' | b'{') => depth += 1,
+            (None, b')' | b'}') => depth -= 1,
+            (None, b'&' | b'|') if bytes.get(i + 1) == Some(&bytes[i]) => {
+                nested |= depth > 0;
+                parts.push(&command[start..i]);
+                operators.push(&command[i..i + 2]);
+                i += 1;
+                start = i + 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    parts.push(&command[start..]);
+    (parts, operators, nested)
 }
 
 /// Completes `gco ma<Tab>` like `git checkout ma<Tab>`: rewrites the line with
@@ -627,6 +954,7 @@ mod tests {
             init_path: &path,
             completer: "/usr/local/bin/aka",
             os: Os::Linux,
+            is_real: |n| n == "ls",
         };
         render(shell, &sample(), &rc).replace(VERSION, "X.Y.Z")
     }
@@ -666,6 +994,40 @@ mod tests {
     }
 
     #[test]
+    fn chains_work_in_windows_powershell() {
+        assert_eq!(powershell_chain("a 'x && y'"), "a 'x && y'");
+        assert_eq!(
+            powershell_chain("a && b | c && d @args"),
+            "a; if ($?) { b | c; if ($?) { d @args } }"
+        );
+        assert_eq!(powershell_chain("a || b"), "a; if (-not $?) { b }");
+        assert_eq!(
+            powershell_chain("a && b || c"),
+            "Invoke-Expression 'a && b || c'"
+        );
+    }
+
+    #[test]
+    fn broken_entries_are_left_out() {
+        let mut state = State::default();
+        state.insert("good", Alias::new("echo good"));
+        state.insert("bad", Alias::new("echo \"$1"));
+        state.insert("x; touch pwned", Alias::new("ls"));
+        let path = PathBuf::from("/x/init");
+        let rc = RenderCtx {
+            init_path: &path,
+            completer: "aka",
+            os: Os::Linux,
+            is_real: |_| false,
+        };
+        for shell in Shell::ALL {
+            let text = render(shell, &state, &rc);
+            assert!(text.contains("echo good"), "{shell}");
+            assert!(!text.contains("pwned") && !text.contains("bad"), "{shell}");
+        }
+    }
+
+    #[test]
     fn quoting() {
         assert_eq!(sh_quote("it's"), r"'it'\''s'");
         assert_eq!(fish_quote(r"a\b'c"), r"'a\\b\'c'");
@@ -679,6 +1041,7 @@ mod tests {
             init_path: &path,
             completer: "aka",
             os: Os::Linux,
+            is_real: |n| n == "ls",
         };
         for shell in Shell::ALL {
             let text = render(shell, &State::default(), &rc);
