@@ -38,6 +38,6 @@
     <rect x="606.0" y="444" width="84" height="42" rx="21" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.14"/><text x="648.0" y="472" text-anchor="middle" font-size="21" fill="#CBD5E1">fish</text>
     <rect x="706.0" y="444" width="156" height="42" rx="21" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.14"/><text x="784.0" y="472" text-anchor="middle" font-size="21" fill="#CBD5E1">PowerShell</text>
     
-    <text x="640" y="580" text-anchor="middle" font-size="20" fill="#64748B">github.com/boltbench/aka</text>
+    <text x="640" y="580" text-anchor="middle" font-size="20" fill="#64748B">github.com/zedforge/aka</text>
   </g>
 </svg>

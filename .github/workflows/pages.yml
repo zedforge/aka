@@ -1,6 +1,6 @@
 name: Website
 
-# Publishes site/ to GitHub Pages at https://boltbench.github.io/aka/
+# Publishes site/ to GitHub Pages at https://zedforge.github.io/aka/
 on:
   push:
     branches: [main]

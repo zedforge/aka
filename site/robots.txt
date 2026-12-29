@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://boltbench.github.io/aka/sitemap.xml
+Sitemap: https://zedforge.github.io/aka/sitemap.xml
