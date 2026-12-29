@@ -1004,7 +1004,7 @@ const PS_PROJECT: &str = r#"function global:__AkaFindProject {
     if (@($global:__AKA_P_FUNCS).Count -gt 0) { $global:__AKA_P_FUNCS | ForEach-Object { Remove-Item -LiteralPath "Function:\$_" -Force -ErrorAction SilentlyContinue }; . $global:__AkaInit; $global:__AkaProject = '' }
     $global:__AkaProject = $f
     if (-not $f) { return }
-    $quiet = if ($f -eq $global:__AkaTold) { @('--quiet') } else { @() }
+    $quiet = @(if ($f -eq $global:__AkaTold) { '--quiet' })
     $global:__AkaTold = $f
     $code = (& (Get-Command -Name aka -CommandType Application | Select-Object -First 1) project env powershell @quiet $f) -join "`n"
     if ($code) { Invoke-Expression $code }

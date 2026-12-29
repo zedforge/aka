@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+**New**
+
+- AI agents get the real command when an alias hides one (`ls` = `eza`), and can't run aliases that ask first. `aka agent` shows and changes this
+- `aka agent skill` teaches agents your shortcuts, `aka agent guard` checks commands before Claude Code or Codex runs them
+- Project aliases in `.aka.toml`, loaded after `aka trust`
+- `aka sync` shares aliases between machines through your own git repository
+- `aka audit` notices changes to your shell profiles
+- `aka suggest` finds commands that differ in one word, and learns from agent sessions with `--agents`
+- A warning when a command has a password or token in it, and many more risky commands recognised
+
+**Fixed**
+
+- One alias with an unclosed quote could stop every alias from loading
+- `aka undo` threw away edits made to `aliases.toml` by hand
+- Edits by hand or from a dotfiles repo only loaded after another aka command
+- `&&` in an alias could stop the init file from loading in Windows PowerShell 5.1
+
 ## 0.1.0 (2026-09-24)
 
 First version.

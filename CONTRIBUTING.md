@@ -41,6 +41,11 @@ cargo insta review
 | `src/safety.rs` | Name checks, shadowing, loops and risky commands |
 | `src/setup.rs` | Finding profiles and adding or removing the hook |
 | `src/import.rs` | Reading aliases out of existing profiles |
+| `src/agent.rs` | What AI agents get, their skill and the guard hook |
+| `src/project.rs` | `.aka.toml` files and which ones are trusted |
+| `src/sync.rs` | Syncing through a git repository |
+| `src/audit.rs` | Noticing changes to shell profiles |
+| `src/suggest.rs`, `src/transcripts.rs` | Suggestions, from shell history and agent sessions |
 | `tests/cli.rs` | End-to-end tests |
 
 ## Reporting a bug

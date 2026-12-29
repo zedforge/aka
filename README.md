@@ -35,6 +35,9 @@ A.K.A keeps every alias in one file and turns it into the right syntax for each 
 - **Works immediately.** New aliases show up in your current session, no `source ~/.zshrc` needed.
 - **No surprises.** Replacing an alias asks first, and cancel is the default.
 - **Aliases with arguments.** `aka add mkcd 'mkdir -p "$1" && cd "$1"'` just works, in every shell.
+- **Safe for AI agents.** Claude Code, Codex and others copy your aliases, so `ls` = `eza` breaks their commands. With A.K.A you get `eza` and they get the real `ls`. [More below](#ai-agents).
+- **Project aliases.** Aliases that load inside a project and leave when you do, once you've trusted them.
+- **Sync through your own git repository**, with a look at every change before it lands.
 - **Suggestions from your history.** `aka suggest` finds the long commands you type most and proposes short names for them.
 - **Tags.** Group aliases (`--tag git`), list a group, or switch a whole group on and off.
 - **Safety checks.** A.K.A warns when an alias would hide a real command (`ls`, `cd`...), blocks aliases that call each other in a loop, flags risky commands like `rm -rf`, `sudo` or `curl ... | sh`, and points out syntax that won't work in some of your shells.
@@ -45,7 +48,7 @@ A.K.A keeps every alias in one file and turns it into the right syntax for each 
 - **Import what you already have.** `aka import` finds the aliases in your profiles, brings them in, and tidies up the old lines if you want.
 - **Tab completion everywhere.** `aka rm <TAB>` lists your aliases with their descriptions, and `gco <TAB>` completes branches just like `git checkout <TAB>` would.
 - **Fast.** Your shell sources a pre-built file on startup, so no extra program runs when a terminal opens.
-- **Private.** A.K.A never connects to the network and collects no data.
+- **Private.** A.K.A collects no data, and only uses the network when you run `aka sync`.
 
 ## Install
 
@@ -113,6 +116,12 @@ aka history
 
 aka suggest                                  # ideas from your shell history
 aka import                                   # bring in aliases from your profiles
+aka project add t "cargo test"               # an alias for this project only
+aka trust                                    # review a project's aliases and load them
+aka sync                                     # send and receive changes
+aka audit                                    # notice changes to your shell profiles
+aka agent                                    # what AI agents get
+
 aka doctor                                   # check that everything is healthy
 aka config                                   # see and change settings
 ```
@@ -142,6 +151,54 @@ Add which? (`1 3`, `2=name`, `all`, Enter to skip)
 
 It reads your zsh, bash, fish and PowerShell history on your machine, only reads it, and skips anything that looks like it contains a password or token.
 
+It also spots commands that differ in one word, and suggests something like `kubectl logs "$1" -n prod`. Add `--agents` to learn from the commands Claude Code and Codex ran for you too. That reads their session files, also only on your machine.
+
+### AI agents
+
+Coding agents like Claude Code and Codex start with a copy of your shell, aliases included. That goes wrong when an alias changes a command they know: they run `ls -t` and get an error from `eza`.
+
+A.K.A checks who's asking each time an alias runs:
+
+| Alias | You get | An agent gets |
+|---|---|---|
+| Hides a real command (`ls` = `eza`) | the alias | the real command |
+| Asks before running (`--confirm`) | the question | a refusal that says to ask you |
+| Anything else | the alias | the alias |
+
+Change it for one alias with `aka agent mode allow|original|block|auto <name>`, or `--agents` on `aka add`. Agents are recognised by the variables they set, like `CLAUDECODE`. Someone typing in a terminal always counts as a person. Set `AKA_AGENT=1` or `AKA_AGENT=0` to decide yourself.
+
+Two extras, both off until you turn them on:
+
+```sh
+aka agent skill --install     # teach agents your shortcuts, so "run the tests" runs yours
+aka agent guard --install     # check commands before Claude Code or Codex runs them
+```
+
+The skill leaves out aliases that hold a password or token, and stays up to date by itself. The guard makes Claude Code ask you about commands like `rm -rf`, `git push --force` or `terraform destroy`. Codex hooks can't ask, so there it refuses them. It only reads the command's text, and a script can get past it. Treat it as a safety net, and keep production credentials away from agents.
+
+### Project aliases
+
+```sh
+cd my-app
+aka project add t "cargo test --all-features"   # saved in my-app/.aka.toml
+aka project                                     # what this project has
+```
+
+Commit `.aka.toml` and your team gets the same shortcuts. A file you didn't write never loads by itself: `aka trust` shows what's in it and asks, and asks again whenever it changes. A project alias wins over yours with the same name until you leave the folder.
+
+### Sync
+
+```sh
+aka sync setup git@github.com:you/aliases.git   # an empty, private repository
+aka sync                                        # on each machine, whenever you like
+```
+
+Changes from other machines are shown first and need a yes, since an alias is code that runs on your computer. If two machines changed the same alias, you pick one. Nothing is sent if an alias looks like it holds a password or token. `aka undo` takes back what you received.
+
+### Watching your shell profiles
+
+Malware likes to add a line to `.zshrc` so it starts with every terminal. Run `aka audit` once to approve your profiles as they are. After that, `aka doctor` tells you when one changed and `aka audit` shows the lines. It catches the common case, not an attacker who knows to edit aka's copy too.
+
 ### Global flags
 
 | Flag | What it does |
@@ -162,6 +219,7 @@ A program can't change the aliases of the shell that started it, so A.K.A doesn'
 2. Every change rewrites a small init file for each shell: `init.bash`, `init.zsh`, `init.fish` and `init.ps1`.
 3. `aka setup` adds one line to your profile that sources the right init file.
 4. The init file also defines an `aka` shell function that reloads it after every command. That's how new aliases show up in your current terminal. PowerShell reloads from its prompt instead.
+5. If you edit `aliases.toml` by hand or a dotfiles repo updates it, the next terminal picks that up.
 
 The alias file is plain TOML, so it's easy to read, back up, or keep in your dotfiles repo (symlinks are kept as they are):
 
@@ -200,12 +258,13 @@ aka config unset zsh.compinit           # back to the default
 ## Shell notes
 
 - **PowerShell** can't pass arguments through `Set-Alias`, so A.K.A defines each alias as a small function, and Tab still completes like the command it runs. Built-in aliases with the same name (like `gp` or `ls`) are replaced for the session. If a prompt tool like starship or oh-my-posh loads after aka's block, new aliases only show up in new windows; `aka doctor` spots this and `aka setup` moves the block.
+- **Windows PowerShell 5.1** doesn't have `&&` and `||`, so A.K.A rewrites them for it.
 - **Commands run in the shell that uses them.** An alias like `ls -la` means something different in PowerShell. A.K.A warns when a command looks like it only works in some shells, and `--shell` limits an alias to the shells where it makes sense. `aka import` does this for you automatically.
 - **zsh tab completion** needs zsh's completion system (`compinit`). Frameworks like oh-my-zsh turn it on for you, but a plain `.zshrc` often doesn't. `aka setup` checks, and if it's off, offers to turn it on inside aka's own block, along with Homebrew's completion folder on macOS. `aka uninstall` takes it away again, and `aka setup --no-completion` skips it.
 
 ## Privacy
 
-A.K.A works entirely on your machine. It never connects to the network, sends nothing anywhere, and collects no usage data. The only downloads are the ones the install scripts make when you run them.
+A.K.A works on your machine and collects no usage data. It uses the network for one thing: `aka sync`, when you set it up and run it, talks to the git repository you chose. Its commits don't include your name or email. The only downloads are the ones the install scripts make when you run them.
 
 ## Uninstall
 
@@ -218,9 +277,9 @@ Then delete the `aka` binary (from `~/.local/bin`, or with `cargo uninstall aka`
 
 ## Roadmap
 
-**Next:** Homebrew, Scoop and winget packages, fuzzy search, profiles (`aka profile use work`), an interactive picker, export to Markdown or JSON, and conditional aliases (`--requires eza`).
+**Next:** Homebrew, Scoop and winget packages, fuzzy search, an interactive picker, export to Markdown or JSON, and conditional aliases (`--requires eza`).
 
-**Later:** sync across machines through git or a gist, "you have an alias for that" hints, fish/zsh abbreviation mode, usage stats, and per-project aliases.
+**Later:** profiles (`aka profile use work`), "you have an alias for that" hints, fish/zsh abbreviation mode, and usage stats.
 
 ## Contributing
 

@@ -304,9 +304,7 @@ pub fn env(ctx: &Ctx, shell: Shell, file: &Path, quiet: bool) -> Result<()> {
             return Ok(());
         }
         None => {
-            say(format!(
-                "aka: this project has aliases. Run `aka trust` to see and load them."
-            ));
+            say("aka: this project has aliases. Run `aka trust` to see and load them.".to_string());
             return Ok(());
         }
     }

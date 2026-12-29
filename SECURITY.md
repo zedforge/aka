@@ -15,6 +15,7 @@ Things like:
 
 - a way for an alias name or command to run code nobody asked for when the init file loads
 - aka writing outside its own folder or the shell profiles it says it will touch
+- a project's aliases or a synced change loading without your approval, or `aka trust` showing something else than what loads
 - the installers accepting a download that doesn't match its checksum
 
 ## Supported versions
@@ -23,4 +24,6 @@ Fixes go into the latest release.
 
 ## What aka does and doesn't do
 
-aka works entirely on your machine. It never connects to the network, and it collects no usage data or telemetry. `aka suggest` reads your shell history files locally and only reads them. The only downloads are the ones the install scripts make when you run them.
+aka works on your machine and collects no usage data or telemetry. The network is only used by `aka sync`, which you set up and run yourself, and which only talks to the git repository you chose. `aka suggest` reads your shell history files locally and only reads them; with `--agents` it also reads Claude Code and Codex session files. The only downloads are the ones the install scripts make when you run them.
+
+A project's `.aka.toml` and changes from `aka sync` can come from other people, so they never load before you've seen and approved them. The agent guard and `aka audit` are safety nets: they catch mistakes and common malware, not someone working around them.
