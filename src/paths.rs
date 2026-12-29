@@ -71,6 +71,11 @@ impl Paths {
         self.backups_dir().join("profiles")
     }
 
+    /// Copies of the shell profiles approved with `aka audit`.
+    pub fn approved_dir(&self) -> PathBuf {
+        self.root.join("approved")
+    }
+
     pub fn lock_file(&self) -> PathBuf {
         self.root.join(".lock")
     }

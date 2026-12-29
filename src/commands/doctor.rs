@@ -7,7 +7,7 @@ use owo_colors::OwoColorize;
 
 use crate::context::Ctx;
 use crate::model::{Os, Shell};
-use crate::{safety, setup, shells, store, ui};
+use crate::{audit, safety, setup, shells, store, ui};
 
 #[derive(Default)]
 struct Report {
@@ -143,6 +143,10 @@ pub fn run(ctx: &Ctx) -> Result<()> {
     }
     if !any_hook {
         r.fail("no shell loads your aliases yet. Run `aka setup`");
+    }
+
+    for change in audit::summary(paths) {
+        r.warn(change);
     }
 
     // The aliases themselves

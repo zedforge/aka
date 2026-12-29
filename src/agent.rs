@@ -38,7 +38,7 @@ impl Agent {
         }
     }
 
-    fn dir(self, paths: &Paths) -> PathBuf {
+    pub fn dir(self, paths: &Paths) -> PathBuf {
         let (var, folder) = match self {
             Agent::Claude => ("CLAUDE_CONFIG_DIR", ".claude"),
             Agent::Codex => ("CODEX_HOME", ".codex"),

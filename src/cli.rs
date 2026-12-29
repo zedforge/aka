@@ -144,6 +144,9 @@ pub enum Command {
         /// Only commands used at least this many times
         #[arg(long, default_value_t = 3)]
         min_count: usize,
+        /// Also learn from commands AI agents ran (reads Claude Code and Codex sessions locally)
+        #[arg(long)]
+        agents: bool,
     },
 
     /// Protect aliases from being replaced, renamed or removed
@@ -198,6 +201,16 @@ pub enum Command {
     Agent {
         #[command(subcommand)]
         action: Option<AgentAction>,
+    },
+
+    /// Notice when something changes your shell profiles
+    Audit {
+        /// Approve the profiles as they are now, without asking
+        #[arg(long)]
+        approve: bool,
+        /// Stop watching
+        #[arg(long, conflicts_with = "approve")]
+        off: bool,
     },
 
     /// Reload aliases.toml after it was edited by hand (the init files call this)

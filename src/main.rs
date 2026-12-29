@@ -1,5 +1,6 @@
 mod agent;
 mod args;
+mod audit;
 mod cli;
 mod commands;
 mod config;
@@ -13,6 +14,7 @@ mod setup;
 mod shells;
 mod store;
 mod suggest;
+mod transcripts;
 mod ui;
 
 use clap::{CommandFactory, Parser};

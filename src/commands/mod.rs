@@ -8,7 +8,7 @@ use crate::cli::{AddArgs, AddOpts, AgentAction, Cli, Command, ConfigAction, Form
 use crate::context::Ctx;
 use crate::model::{Alias, State};
 use crate::paths::Paths;
-use crate::{agent, config, import, prompt, setup, shells, store, suggest, ui};
+use crate::{agent, audit, config, import, prompt, setup, shells, store, suggest, transcripts, ui};
 
 pub fn run(cli: Cli) -> Result<()> {
     let ctx = Ctx {
@@ -57,16 +57,30 @@ fn default_view(ctx: &Ctx) -> Result<()> {
     Ok(())
 }
 
-fn suggest_cmd(ctx: &Ctx, limit: usize, min_count: usize) -> Result<()> {
+fn suggest_cmd(ctx: &Ctx, limit: usize, min_count: usize, agents: bool) -> Result<()> {
     let files = suggest::history_files(&ctx.paths);
-    if files.is_empty() {
+    let sessions = if agents {
+        transcripts::folders(&ctx.paths)
+    } else {
+        Vec::new()
+    };
+    if agents && sessions.is_empty() {
+        ui::info("Couldn't find any Claude Code or Codex sessions.");
+    }
+    if files.is_empty() && sessions.is_empty() {
         ui::info("Couldn't find any shell history to learn from.");
         return Ok(());
     }
-    let history: Vec<String> = files.iter().flat_map(suggest::read_history).collect();
+    let mut history: Vec<String> = files.iter().flat_map(suggest::read_history).collect();
+    history.extend(transcripts::read_commands(&sessions));
     let state = store::load(&ctx.paths)?;
     let found = suggest::suggest(&history, &state, &suggest::Options { min_count, limit });
-    let sources: Vec<String> = files.iter().map(|f| ctx.paths.pretty(&f.path)).collect();
+    let sources: Vec<String> = files
+        .iter()
+        .map(|f| &f.path)
+        .chain(&sessions)
+        .map(|p| ctx.paths.pretty(p))
+        .collect();
     ui::hint(format!(
         "Read {} commands from {}, locally.",
         history.len(),
@@ -200,7 +214,11 @@ fn dispatch(ctx: &Ctx, command: Command) -> Result<()> {
         Command::Tag { name, tags } => manage::tag(ctx, &name, tags, true),
         Command::Untag { name, tags } => manage::tag(ctx, &name, tags, false),
         Command::Tags => list::tags(ctx),
-        Command::Suggest { limit, min_count } => suggest_cmd(ctx, limit, min_count),
+        Command::Suggest {
+            limit,
+            min_count,
+            agents,
+        } => suggest_cmd(ctx, limit, min_count, agents),
         Command::Lock { names } => {
             manage::set_flag(ctx, names, "lock", "locked", |a: &mut Alias| {
                 !std::mem::replace(&mut a.locked, true)
@@ -249,6 +267,7 @@ fn dispatch(ctx: &Ctx, command: Command) -> Result<()> {
             }) => agent::guard(ctx, install, remove, agent),
             Some(AgentAction::Hook { agent }) => agent::hook(ctx, agent),
         },
+        Command::Audit { approve, off } => audit::run(ctx, approve, off),
         Command::Refresh => store::regenerate(&ctx.paths),
         Command::Doctor => doctor::run(ctx),
         Command::Config { action } => config_cmd(ctx, action),

@@ -1296,3 +1296,64 @@ fn agent_mode_changes_are_undoable() {
     env.run(&["show", "t"])
         .stdout(predicate::str::contains("agents       same as you"));
 }
+
+#[test]
+fn suggest_reads_agent_sessions_only_when_asked() {
+    let env = Env::new();
+    let dir = env.home().join(".claude/projects/p");
+    fs::create_dir_all(&dir).unwrap();
+    let mut lines = String::new();
+    for i in 0..5 {
+        let line = format!(
+            r#"{{"message":{{"content":[{{"type":"tool_use","id":"t{i}","name":"Bash","input":{{"command":"cd /x && cargo nextest run --all 2>&1 | tail"}}}}]}}}}"#
+        );
+        // saved twice, counted once
+        lines.push_str(&format!("{line}\n{line}\n"));
+    }
+    fs::write(dir.join("s.jsonl"), lines).unwrap();
+    env.run(&["suggest"])
+        .stdout(predicate::str::contains("nextest").not());
+    env.run(&["suggest", "--agents"])
+        .success()
+        .stdout(predicate::str::is_match("5 +cargo nextest run").unwrap());
+}
+
+#[cfg(unix)]
+#[test]
+fn audit_notices_profile_changes() {
+    let env = Env::new();
+    let zshrc = env.home().join(".zshrc");
+    fs::write(&zshrc, "export A=1\n").unwrap();
+    env.run(&["doctor"])
+        .stdout(predicate::str::contains("approved").not());
+    env.run(&["audit"]).code(2);
+    env.run(&["audit", "--approve"]).success();
+    env.run(&["audit"]).success();
+
+    // aka's own edits are expected
+    env.run(&["setup", "-y", "--no-completion", "--shell", "zsh"])
+        .success();
+    env.run(&["audit"]).success();
+
+    append(&zshrc, "nohup node /tmp/x.js >/dev/null 2>&1 &\n");
+    fs::write(env.home().join(".zlogin"), "echo \u{1b}[8mhidden\n").unwrap();
+    env.run(&["audit"])
+        .code(1)
+        .stdout(predicate::str::contains("+ nohup node /tmp/x.js"))
+        .stdout(predicate::str::contains(
+            "starts something in the background",
+        ))
+        .stdout(predicate::str::contains("\\u{1b}[8mhidden"));
+    env.run(&["doctor"])
+        .stdout(predicate::str::contains("looks suspicious"));
+
+    // aka editing the file must not approve a change nobody has looked at
+    env.run(&["uninstall", "--shell", "zsh"]).success();
+    env.run(&["audit"])
+        .code(1)
+        .stdout(predicate::str::contains("nohup"));
+    env.run(&["audit", "--approve"]).success();
+    env.run(&["audit"]).success();
+    env.run(&["audit", "--off"]).success();
+    assert!(!env.root().join("approved").exists());
+}

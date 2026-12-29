@@ -577,7 +577,7 @@ fn clean_up(ctx: &Ctx, source: &Source, state: &State, clean: Option<Clean>) -> 
         if prompt::confirm(ctx, "Add the aka hook to it now?", true)? {
             let with_hook = setup::insert_hook(&text, &setup::block(shell, &ctx.paths));
             let backup = store::backup_profile(&ctx.paths, &source.path)?;
-            setup::write_profile(&source.path, &with_hook)?;
+            setup::write_profile(&ctx.paths, &source.path, &with_hook)?;
             ui::ok(format!("Hooked aka into {pretty}"));
             ui::hint(format!("  backup: {}", ctx.paths.pretty(&backup)));
         } else {
@@ -602,7 +602,7 @@ fn clean_up(ctx: &Ctx, source: &Source, state: &State, clean: Option<Clean>) -> 
             out.push_str(line);
         }
     }
-    setup::write_profile(&source.path, &out)?;
+    setup::write_profile(&ctx.paths, &source.path, &out)?;
     let verb = if choice == Clean::Delete {
         "Removed"
     } else {
