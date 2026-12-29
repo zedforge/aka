@@ -8,12 +8,14 @@ mod context;
 mod import;
 mod model;
 mod paths;
+mod project;
 mod prompt;
 mod safety;
 mod setup;
 mod shells;
 mod store;
 mod suggest;
+mod sync;
 mod transcripts;
 mod ui;
 

@@ -657,7 +657,7 @@ fn distance(a: &str, b: &str) -> usize {
 }
 
 /// `aka add x echo "a b"` arrives as ["echo", "a b"]; put quotes back where the shell removed them.
-fn join_command(parts: &[String]) -> String {
+pub fn join_command(parts: &[String]) -> String {
     if parts.len() == 1 {
         return parts[0].clone();
     }

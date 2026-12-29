@@ -76,6 +76,20 @@ impl Paths {
         self.root.join("approved")
     }
 
+    /// Projects whose `.aka.toml` may load.
+    pub fn trust_file(&self) -> PathBuf {
+        self.root.join("trust.toml")
+    }
+
+    pub fn sync_dir(&self) -> PathBuf {
+        self.root.join("sync")
+    }
+
+    /// The aliases as of the last sync, to tell who changed what.
+    pub fn sync_base_file(&self) -> PathBuf {
+        self.root.join(".sync-base.toml")
+    }
+
     pub fn lock_file(&self) -> PathBuf {
         self.root.join(".lock")
     }

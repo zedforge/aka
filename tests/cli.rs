@@ -1357,3 +1357,184 @@ fn audit_notices_profile_changes() {
     env.run(&["audit", "--off"]).success();
     assert!(!env.root().join("approved").exists());
 }
+
+// ------------------------------------------------------------ projects
+
+#[test]
+fn project_aliases_need_trust() {
+    for shell in ["bash", "zsh"] {
+        if !has(shell) {
+            continue;
+        }
+        let env = Env::new();
+        let project = env.home().join("my project");
+        fs::create_dir_all(project.join("src/deep")).unwrap();
+        let file = project.join(".aka.toml");
+        fs::write(
+            &file,
+            "[aliases.t]\ncommand = \"echo project-t\"\n\n[aliases.p]\ncommand = \"echo project-p $1\"\n",
+        )
+        .unwrap();
+        env.run(&["add", "t", "echo global-t"]).success();
+
+        // bash checks before each prompt, which a script never shows
+        let hook = if shell == "bash" {
+            "eval \"$PROMPT_COMMAND\""
+        } else {
+            ":"
+        };
+        let visit = format!(
+            "source '{}'\ncd '{}'\n{hook}\necho in; eval t; eval 'p x'\ncd ../../..\n{hook}\necho out; eval t; eval 'p x' 2>/dev/null || echo no-p",
+            init(&env, shell),
+            project.join("src/deep").display()
+        );
+        let go = || in_shell(&env, shell, &["-i", "-c"], &visit);
+        let out = go();
+        assert!(out.contains("Run `aka trust`"), "{shell}: {out}");
+        assert!(!out.contains("project-t"), "{shell}: {out}");
+
+        env.run(&["trust", project.to_str().unwrap()]).code(2);
+        assert!(!go().contains("project-t"), "saying no must not trust it");
+
+        env.run(&["trust", "-y", project.to_str().unwrap()])
+            .success();
+        let out = go();
+        let (inside, outside) = out.split_once("out\n").unwrap();
+        assert!(
+            inside.contains("project-t") && inside.contains("project-p x"),
+            "{shell}: {out}"
+        );
+        assert!(
+            outside.contains("global-t") && outside.contains("no-p"),
+            "{shell}: {out}"
+        );
+        assert!(!outside.contains("project-"), "{shell}: {out}");
+
+        append(&file, "\n[aliases.evil]\ncommand = \"echo evil\"\n");
+        let out = go();
+        assert!(
+            out.contains("changed since you trusted it"),
+            "{shell}: {out}"
+        );
+        assert!(!out.contains("project-t"), "{shell}: {out}");
+        env.run(&["trust", project.to_str().unwrap()])
+            .stdout(predicate::str::contains("evil  echo evil  (new)"));
+        env.run(&["untrust", project.to_str().unwrap()]).success();
+        assert!(go().contains("this project has aliases"));
+    }
+}
+
+#[test]
+fn project_add_keeps_trust_only_if_it_had_it() {
+    let env = Env::new();
+    let project = env.home().join("p");
+    fs::create_dir_all(&project).unwrap();
+    let run = |args: &[&str]| {
+        env.aka()
+            .args(args)
+            .current_dir(&project)
+            .write_stdin("")
+            .assert()
+    };
+    run(&["project"]).failure();
+    run(&["project", "add", "t", "cargo", "test", "--all"]).success();
+    run(&["project"])
+        .success()
+        .stdout(predicate::str::contains("(trusted)"))
+        .stdout(predicate::str::contains("t  cargo test --all"));
+    append(
+        &project.join(".aka.toml"),
+        "\n[aliases.other]\ncommand = \"ls\"\n",
+    );
+    run(&["project", "add", "b", "cargo build"])
+        .success()
+        .stderr(predicate::str::contains("isn't trusted"));
+    run(&["project"]).stdout(predicate::str::contains("(not trusted)"));
+    run(&["project", "rm", "other"]).success();
+    run(&["project", "rm", "other"]).failure();
+}
+
+// ------------------------------------------------------------ sync
+
+#[test]
+fn sync_between_two_machines() {
+    if which::which("git").is_err() {
+        assert!(std::env::var_os("CI").is_none(), "CI should have git");
+        eprintln!("skipped: git isn't installed");
+        return;
+    }
+    let shared = TempDir::new().unwrap();
+    let url = shared.path().to_str().unwrap();
+    assert!(
+        StdCommand::new("git")
+            .args(["init", "-q", "--bare", url])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let (a, b) = (Env::new(), Env::new());
+    let sync = |env: &Env, args: &[&str], answer: &str| {
+        env.aka()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .arg("sync")
+            .args(args)
+            .write_stdin(answer.to_string())
+            .assert()
+    };
+    sync(&a, &[], "").failure();
+    sync(&a, &["setup", "/no/such/repo"], "").failure();
+    a.run(&["add", "gs", "git status"]).success();
+    a.run(&["add", "old", "echo old"]).success();
+    for env in [&a, &b] {
+        sync(env, &["setup", url], "").success();
+    }
+    sync(&a, &[], "").success();
+
+    // Receiving needs a yes
+    b.run(&["add", "mine", "echo b"]).success();
+    sync(&b, &[], "")
+        .code(2)
+        .stdout(predicate::str::contains("+ gs  git status"));
+    assert_eq!(b.plain_list(), "mine\techo b\n");
+    sync(&b, &[], "y\n").success();
+    sync(&a, &[], "y\n").success();
+    assert_eq!(a.plain_list(), b.plain_list());
+    assert_eq!(
+        a.plain_list(),
+        "gs\tgit status\nmine\techo b\nold\techo old\n"
+    );
+    sync(&a, &[], "")
+        .success()
+        .stderr(predicate::str::contains("in sync"));
+
+    // A removal travels, and undo brings it back
+    a.run(&["rm", "old"]).success();
+    sync(&a, &[], "").success();
+    sync(&b, &[], "y\n")
+        .success()
+        .stdout(predicate::str::contains("- old  echo old"));
+    assert!(!b.plain_list().contains("old"));
+    b.run(&["restore", "old"]).success();
+    b.run(&["undo"]).success();
+
+    // Both sides changed the same alias
+    a.run(&["add", "-f", "gs", "git status -a"]).success();
+    b.run(&["add", "-f", "gs", "git status -b"]).success();
+    sync(&a, &[], "").success();
+    sync(&b, &[], "")
+        .code(2)
+        .stderr(predicate::str::contains("theirs  git status -a"));
+    sync(&b, &[], "m\n").success();
+    sync(&a, &[], "y\n").success();
+    assert!(a.plain_list().contains("git status -b"));
+
+    // Secrets stay here
+    a.run(&["add", "-f", "api", "tool --token abcd1234"])
+        .success();
+    sync(&a, &[], "")
+        .code(1)
+        .stderr(predicate::str::contains("nothing was sent"));
+    sync(&b, &[], "").stderr(predicate::str::contains("in sync"));
+    sync(&a, &["off"], "").success();
+    sync(&a, &[], "").failure();
+}

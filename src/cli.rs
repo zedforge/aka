@@ -203,6 +203,24 @@ pub enum Command {
         action: Option<AgentAction>,
     },
 
+    /// Aliases for the project you're in, kept in its .aka.toml
+    Project {
+        #[command(subcommand)]
+        action: Option<ProjectAction>,
+    },
+
+    /// Review a project's aliases and let them load
+    Trust { path: Option<PathBuf> },
+
+    /// Stop loading a project's aliases
+    Untrust { path: Option<PathBuf> },
+
+    /// Share your aliases between machines through your own git repository
+    Sync {
+        #[command(subcommand)]
+        action: Option<SyncAction>,
+    },
+
     /// Notice when something changes your shell profiles
     Audit {
         /// Approve the profiles as they are now, without asking
@@ -225,6 +243,37 @@ pub enum Command {
         #[command(subcommand)]
         action: Option<ConfigAction>,
     },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ProjectAction {
+    /// Add an alias to this project, e.g. `aka project add t cargo test`
+    Add {
+        /// A short note about it
+        #[arg(short, long)]
+        description: Option<String>,
+        name: String,
+        #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true, num_args = 1..)]
+        command: Vec<String>,
+    },
+    /// Remove an alias from this project
+    Rm { name: String },
+    /// What the shell hook runs when you enter a project
+    #[command(hide = true)]
+    Env {
+        shell: Shell,
+        file: PathBuf,
+        #[arg(long)]
+        quiet: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SyncAction {
+    /// Choose the repository, e.g. `aka sync setup git@github.com:you/aliases.git`
+    Setup { url: String },
+    /// Forget the repository
+    Off,
 }
 
 #[derive(Debug, Subcommand)]

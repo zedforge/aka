@@ -4,11 +4,17 @@ pub mod manage;
 
 use anyhow::Result;
 
-use crate::cli::{AddArgs, AddOpts, AgentAction, Cli, Command, ConfigAction, Format, ListArgs};
+use crate::cli::{
+    AddArgs, AddOpts, AgentAction, Cli, Command, ConfigAction, Format, ListArgs, ProjectAction,
+    SyncAction,
+};
 use crate::context::Ctx;
 use crate::model::{Alias, State};
 use crate::paths::Paths;
-use crate::{agent, audit, config, import, prompt, setup, shells, store, suggest, transcripts, ui};
+use crate::{
+    agent, audit, config, import, project, prompt, setup, shells, store, suggest, sync,
+    transcripts, ui,
+};
 
 pub fn run(cli: Cli) -> Result<()> {
     let ctx = Ctx {
@@ -26,6 +32,9 @@ pub fn run(cli: Cli) -> Result<()> {
             Command::Init { .. }
                 | Command::Edit { name: None }
                 | Command::Doctor
+                | Command::Project {
+                    action: Some(ProjectAction::Env { .. })
+                }
                 | Command::Agent {
                     action: Some(AgentAction::Hook { .. })
                 }
@@ -266,6 +275,25 @@ fn dispatch(ctx: &Ctx, command: Command) -> Result<()> {
                 agent,
             }) => agent::guard(ctx, install, remove, agent),
             Some(AgentAction::Hook { agent }) => agent::hook(ctx, agent),
+        },
+        Command::Project { action } => match action {
+            None => project::list(ctx),
+            Some(ProjectAction::Add {
+                description,
+                name,
+                command,
+            }) => project::add(ctx, &name, &command, description),
+            Some(ProjectAction::Rm { name }) => project::rm(ctx, &name),
+            Some(ProjectAction::Env { shell, file, quiet }) => {
+                project::env(ctx, shell, &file, quiet)
+            }
+        },
+        Command::Trust { path } => project::trust(ctx, path),
+        Command::Untrust { path } => project::untrust(ctx, path),
+        Command::Sync { action } => match action {
+            None => sync::run(ctx),
+            Some(SyncAction::Setup { url }) => sync::setup(ctx, &url),
+            Some(SyncAction::Off) => sync::off(ctx),
         },
         Command::Audit { approve, off } => audit::run(ctx, approve, off),
         Command::Refresh => store::regenerate(&ctx.paths),
