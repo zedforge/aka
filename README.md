@@ -193,7 +193,7 @@ aka sync setup git@github.com:you/aliases.git   # an empty, private repository
 aka sync                                        # on each machine, whenever you like
 ```
 
-Changes from other machines are shown first and need a yes, since an alias is code that runs on your computer. If two machines changed the same alias, you pick one. Nothing is sent if an alias looks like it holds a password or token. `aka undo` takes back what you received.
+Changes from other machines are shown first and need a yes, since an alias is code that runs on your computer. If two machines changed the same alias, you pick one. Nothing is sent if an alias looks like it holds a password or token. `aka undo` takes back what you received, and aka asks before it removes anything from your other machines.
 
 ### Watching your shell profiles
 

@@ -82,6 +82,16 @@ fn read(file: &Path) -> Result<(String, AliasFile)> {
     Ok((text, parsed))
 }
 
+/// The aliases that load in `dir`, if its project is trusted as it is now.
+pub fn trusted(paths: &Paths, dir: &Path) -> Option<AliasFile> {
+    let file = find(dir)?;
+    let text = fs::read_to_string(&file).ok()?;
+    let trust = load_trust(paths).ok()?;
+    (trust.projects.get(&key(&file).ok()?) == Some(&text))
+        .then(|| parse(&text).ok())
+        .flatten()
+}
+
 /// What to know about an alias somebody else wrote.
 pub fn cautions(name: &str, alias: &Alias) -> Vec<String> {
     let mut out: Vec<String> = safety::danger(&alias.command)
@@ -298,7 +308,8 @@ pub fn env(ctx: &Ctx, shell: Shell, file: &Path, quiet: bool) -> Result<()> {
     match trust.projects.get(&key(file)?) {
         Some(approved) if *approved == text => {}
         Some(_) => {
-            say(format!(
+            // Said even when quiet: aliases that worked a moment ago are gone.
+            ui::hint(format!(
                 "aka: {FILE} changed since you trusted it. Run `aka trust` to see it again."
             ));
             return Ok(());

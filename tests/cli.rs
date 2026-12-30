@@ -1424,6 +1424,62 @@ fn project_aliases_need_trust() {
     }
 }
 
+/// The same in fish and PowerShell, with a refusal for agents on top.
+#[test]
+fn project_and_agents_in_fish_and_powershell() {
+    let powershell = if cfg!(windows) && which::which("pwsh").is_err() {
+        "powershell"
+    } else {
+        "pwsh"
+    };
+    for shell in ["fish", powershell] {
+        if shell != "powershell" && !has(shell) {
+            continue;
+        }
+        let env = Env::new();
+        let project = env.home().join("proj");
+        fs::create_dir_all(&project).unwrap();
+        fs::write(
+            project.join(".aka.toml"),
+            "[aliases.t]\ncommand = \"echo project-t\"\n",
+        )
+        .unwrap();
+        env.run(&["add", "t", "echo global-t"]).success();
+        env.run(&["add", "secretive", "echo was-run"]).success();
+        env.run(&["agent", "mode", "block", "secretive"]).success();
+        let (dir, home) = (project.display(), env.home().display());
+        let (args, script): (&[&str], String) = if shell == "fish" {
+            let init = init(&env, "fish");
+            (
+                &["-i", "-c"],
+                format!("source '{init}'; cd '{dir}'; t; cd '{home}'; echo outside; t; secretive"),
+            )
+        } else {
+            let init = init(&env, "ps1");
+            // Scripts never show a prompt, so look for the project by hand.
+            (
+                &["-NoProfile", "-NonInteractive", "-Command"],
+                format!(
+                    ". '{init}'; cd '{dir}'; __AkaFindProject; t; cd '{home}'; __AkaFindProject; 'outside'; t; secretive"
+                ),
+            )
+        };
+        let out = in_shell(&env, shell, args, &script);
+        assert!(!out.contains("project-t"), "untrusted, {shell}: {out}");
+        assert!(out.contains("was-run"), "{shell}: {out}");
+
+        env.run(&["trust", "-y", project.to_str().unwrap()])
+            .success();
+        let out = in_shell_as(&env, shell, args, &script, &[("AKA_AGENT", "1")]);
+        // stderr comes last in `out`, so this only splits what was printed
+        let (inside, outside) = out.split_once("outside").unwrap();
+        assert!(inside.contains("project-t"), "{shell}: {out}");
+        assert!(outside.contains("global-t"), "{shell}: {out}");
+        assert!(!outside.contains("project-t"), "{shell}: {out}");
+        assert!(!out.contains("was-run"), "{shell}: {out}");
+    }
+}
+
 #[test]
 fn project_add_keeps_trust_only_if_it_had_it() {
     let env = Env::new();
@@ -1509,7 +1565,9 @@ fn sync_between_two_machines() {
 
     // A removal travels, and undo brings it back
     a.run(&["rm", "old"]).success();
-    sync(&a, &[], "").success();
+    sync(&a, &[], "").code(2);
+    sync(&b, &[], "").stderr(predicate::str::contains("in sync"));
+    sync(&a, &[], "y\n").success();
     sync(&b, &[], "y\n")
         .success()
         .stdout(predicate::str::contains("- old  echo old"));

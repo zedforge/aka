@@ -379,16 +379,50 @@ pub fn guard(ctx: &Ctx, install: bool, remove: bool, only: Option<Agent>) -> Res
     Ok(())
 }
 
-/// What an agent is about to run, judged with your aliases filled in.
-fn risks(command: &str, state: &State) -> Vec<&'static str> {
-    let mut reasons = safety::agent_danger(command);
-    for word in safety::first_words(command) {
-        if let Some(alias) = state.get(&word)
-            && alias.for_agents(&word, safety::is_real_command) == AgentMode::Allow
-        {
-            reasons.extend(safety::agent_danger(&alias.command));
+/// The command with aliases filled in where they start a step, so
+/// `gp --force` is judged as `git push --force`. `inside` holds the aliases
+/// being filled in, since `ls` = `ls -la` would never end.
+fn fill_in(command: &str, state: &State, inside: &mut Vec<String>) -> String {
+    let mut out = String::new();
+    for step in command.split_inclusive(['|', '&', ';', '(', ')', '{', '}']) {
+        let found = safety::first_words(step).into_iter().next().and_then(|w| {
+            let alias = state.get(&w)?;
+            let used = !inside.contains(&w)
+                && inside.len() < 8
+                && alias.enabled
+                && alias.for_agents(&w, safety::is_real_command) == AgentMode::Allow;
+            // The word itself, not the same letters inside an earlier one
+            let mut at = 0;
+            let start = step.split(char::is_whitespace).find_map(|part| {
+                let here = at;
+                at += part.len() + 1;
+                (part.trim_end_matches(['|', '&', ';', ')', '}']) == w).then_some(here)
+            })?;
+            used.then_some((w, start, alias))
+        });
+        match found {
+            Some((name, start, alias)) => {
+                let end = start + name.len();
+                inside.push(name);
+                out.push_str(&step[..start]);
+                out.push_str(&fill_in(&alias.command, state, inside));
+                out.push_str(&step[end..]);
+                inside.pop();
+            }
+            None => out.push_str(step),
         }
     }
+    out
+}
+
+/// What's risky about a command an agent is about to run.
+fn risks(command: &str, state: &State) -> Vec<&'static str> {
+    let mut reasons = safety::agent_danger(command);
+    reasons.extend(safety::agent_danger(&fill_in(
+        command,
+        state,
+        &mut Vec::new(),
+    )));
     let mut seen = Vec::new();
     reasons.retain(|r| {
         !seen.contains(r) && {
@@ -430,7 +464,13 @@ fn hook_answer(agent: Agent, input: &str, state: &State) -> Option<Value> {
 pub fn hook(ctx: &Ctx, agent: Agent) -> Result<()> {
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input)?;
-    let state = store::load(&ctx.paths).unwrap_or_default();
+    let mut state = store::load(&ctx.paths).unwrap_or_default();
+    let folder = serde_json::from_str::<Value>(&input)
+        .ok()
+        .and_then(|v| v["cwd"].as_str().map(PathBuf::from));
+    if let Some(project) = folder.and_then(|f| crate::project::trusted(&ctx.paths, &f)) {
+        state.aliases.aliases.extend(project.aliases);
+    }
     if let Some(answer) = hook_answer(agent, &input, &state) {
         ui::print(answer.to_string());
     }
@@ -514,6 +554,10 @@ mod tests {
     fn hook_judges_commands() {
         let mut state = State::default();
         state.insert("nuke", Alias::new("rm -rf src"));
+        state.insert("outer", Alias::new("echo hi; nuke"));
+        state.insert("gp", Alias::new("git push"));
+        state.insert("loop1", Alias::new("loop2"));
+        state.insert("loop2", Alias::new("loop1"));
         let ask = |agent, command: &str| {
             let input = json!({"tool_name": "Bash", "tool_input": {"command": command}});
             hook_answer(agent, &input.to_string(), &state).map(|v| {
@@ -525,6 +569,10 @@ mod tests {
         assert_eq!(ask(Agent::Claude, "git push --force"), Some(json!("ask")));
         assert_eq!(ask(Agent::Codex, "git push --force"), Some(json!("deny")));
         assert_eq!(ask(Agent::Claude, "nuke"), Some(json!("ask")));
+        assert_eq!(ask(Agent::Claude, "cd x && outer"), Some(json!("ask")));
+        assert_eq!(ask(Agent::Claude, "gp --force"), Some(json!("ask")));
+        assert_eq!(ask(Agent::Claude, "gp"), None);
+        assert_eq!(ask(Agent::Claude, "loop1"), None);
         assert_eq!(ask(Agent::Claude, "cargo test"), None);
         assert_eq!(ask(Agent::Claude, "rm -rf node_modules"), None);
         assert_eq!(hook_answer(Agent::Claude, "not json", &state), None);

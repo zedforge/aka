@@ -385,6 +385,18 @@ pub fn run(ctx: &Ctx) -> Result<()> {
         ui::hint("Dry run: nothing was sent or changed.");
         return Ok(());
     }
+    // `aka undo` after receiving looks the same as removing them on purpose.
+    let removed = theirs.as_ref().map_or(0, |t| {
+        let gone = |n: &&String| !merged.aliases.contains_key(*n);
+        t.aliases.keys().filter(gone).count()
+    });
+    if removed > 0 {
+        let what = if removed == 1 { "alias" } else { "aliases" };
+        let question = format!("Remove {removed} {what} from your other machines too?");
+        if !prompt::confirm(ctx, &question, false)? {
+            return Err(prompt::cancelled());
+        }
+    }
     if incoming {
         if !prompt::confirm(ctx, "Use the received changes on this machine?", false)? {
             return Err(prompt::cancelled());
