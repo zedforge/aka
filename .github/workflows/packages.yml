@@ -1,0 +1,90 @@
+name: Packages
+
+# Publishes a released version to Homebrew and Scoop, then installs it from
+# there. The Release workflow calls this; run it by hand to publish again.
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A released version, like 0.2.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  homebrew:
+    name: Update Homebrew tap
+    runs-on: ubuntu-latest
+    if: ${{ vars.HOMEBREW_TAP_ENABLED == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: zedforge/homebrew-tap
+          # A deploy key that can only write to that repository.
+          ssh-key: ${{ secrets.HOMEBREW_TAP_KEY }}
+          path: tap
+      - name: Write the formula and push it
+        run: |
+          mkdir -p tap/Formula
+          ./packaging/render.sh homebrew "$VERSION" > aka.rb
+          mv aka.rb tap/Formula/aka.rb
+          ./packaging/push.sh tap "aka $VERSION"
+
+  scoop:
+    name: Update Scoop bucket
+    runs-on: ubuntu-latest
+    if: ${{ vars.SCOOP_BUCKET_ENABLED == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: zedforge/scoop-bucket
+          ssh-key: ${{ secrets.SCOOP_BUCKET_KEY }}
+          path: bucket
+      - name: Write the manifest and push it
+        run: |
+          mkdir -p bucket/bucket
+          ./packaging/render.sh scoop "$VERSION" > aka.json
+          mv aka.json bucket/bucket/aka.json
+          ./packaging/push.sh bucket "aka $VERSION"
+
+  try-homebrew:
+    name: Install with Homebrew (${{ matrix.os }})
+    needs: homebrew
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          [ -x /home/linuxbrew/.linuxbrew/bin/brew ] && eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew install zedforge/tap/aka
+          brew test zedforge/tap/aka
+          [ "$(aka --version)" = "aka $VERSION" ]
+
+  try-scoop:
+    name: Install with Scoop
+    needs: scoop
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: |
+          Invoke-RestMethod get.scoop.sh -OutFile install-scoop.ps1
+          ./install-scoop.ps1 -RunAsAdmin
+          $env:PATH = "$HOME\scoop\shims;$env:PATH"
+          scoop bucket add zedforge https://github.com/zedforge/scoop-bucket
+          scoop install zedforge/aka
+          $got = aka --version
+          if ($got -ne "aka $env:VERSION") { throw "installed '$got'" }
