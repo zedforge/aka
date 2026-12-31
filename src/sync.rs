@@ -6,7 +6,7 @@
 
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
@@ -153,8 +153,13 @@ pub fn setup(ctx: &Ctx, url: &str) -> Result<()> {
             "that address has a password or token in it, which git would store as plain text. Use SSH or a credential helper instead"
         );
     }
-    // A folder on this machine: git runs somewhere else, so it needs the full path.
-    let local = fs::canonicalize(url).ok().map(|p| p.display().to_string());
+    // A folder on this machine: git runs somewhere else, so it needs the full
+    // path. Not canonicalize, whose `\\?\C:\` form on Windows git takes for a server.
+    let local = Path::new(url)
+        .exists()
+        .then(|| std::path::absolute(url).ok())
+        .flatten()
+        .map(|p| p.display().to_string());
     let url = local.as_deref().unwrap_or(url);
     let dir = ctx.paths.sync_dir();
     if dir.is_dir() {
