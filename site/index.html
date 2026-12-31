@@ -92,7 +92,7 @@
   section, header, footer { padding-inline: max(var(--gut), env(safe-area-inset-left)) max(var(--gut), env(safe-area-inset-right)); }
 
   /* ---- top ---- */
-  header, .hero { color: #fff; } /* On the page's own blue, so the big key can rise behind the header */
+  header, .hero { color: #fff; }
   header { display: flex; align-items: center; justify-content: space-between; padding-block: 18px; position: relative; z-index: 2; }
   .mark { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 30px; letter-spacing: -.03em; line-height: 1; min-height: 44px; }
   .mark img { height: 44px; width: 44px; margin-left: -3px; }
@@ -154,10 +154,6 @@
   .copy:hover { text-underline-offset: 8px; }
   .sum .line { margin-top: 8px; }
 
-  .enter { position: absolute; right: calc(var(--gut) * -.6); top: 6px; width: clamp(280px, 31vw, 520px); --shade: #0a1391; }
-  .enter::before { inset: 55% 8% -3% 10%; filter: blur(26px); }
-  .enter .move { transform: translate(calc(var(--tx, 0) * 10px), calc(var(--ty, 0) * 8px)) rotate(calc(var(--tx, 0) * 1.6deg)); }
-  .enter.down .move { transform: translateY(5%); }
 
   /* ---- terminals ---- */
   .term { background: var(--navy); color: #DDE3FF; border-radius: 18px; padding: 22px 26px; font: 400 15.5px/1.65 var(--mono); overflow-x: auto; overscroll-behavior-x: contain; white-space: pre; tab-size: 2; }
@@ -232,16 +228,11 @@
     /* One swipeable row instead of a stack */
     .examples { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(var(--gut) * -1); padding-inline: var(--gut); scroll-padding-inline: var(--gut); }
     .examples::-webkit-scrollbar { display: none; }
-    .out { grid-template-columns: minmax(0, 1fr) auto; gap: 26px 16px; }
-    .keys { grid-column: 1 / -1; min-height: 0; }
+    .out { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+    .keys { min-height: 0; }
     /* As wide as the screen allows, however many letters there are */
     .keys .cap { flex: 0 1 calc((100% + 8px) / max(var(--count, 4), 4)); width: auto; min-width: 0; max-width: 150px; margin-right: -2px; --legend: clamp(28px, calc(38vw / max(var(--count, 4), 4)), 64px); }
-    .sum { display: contents; }
-    .sum strong { align-self: center; font-size: clamp(27px, 7.6vw, 44px); }
-    .enter { position: relative; right: auto; top: auto; grid-area: 2 / 2; width: clamp(92px, 25vw, 170px); }
-    .enter::before { filter: blur(12px); }
-    .sum p { display: none; }
-    .sum .line { grid-column: 1 / -1; margin-top: -8px; }
+    .sum strong { font-size: clamp(27px, 7.6vw, 44px); }
     .sum .line code { font-size: 14.5px; }
     .term { font-size: 13px; padding: 18px; border-radius: 14px; }
     .row .term { white-space: pre-wrap; }
@@ -284,9 +275,8 @@
         <div class="sum">
           <strong id="sum"></strong>
           <div class="line"><code id="add"></code><button class="copy" type="button" data-for="add">Copy</button></div>
-          <p>Press the keys in order, or just hit Enter.</p>
+          <p>Press the keys in order to run it.</p>
         </div>
-        <button class="cap enter" id="enter" type="button" aria-label="Enter: run the short name"><span class="move"><img src="enter.png" width="840" height="847" alt=""></span></button>
       </div>
       <div class="term run" id="run" tabindex="0" role="region" aria-label="Terminal"></div>
       <div class="sr" id="live" aria-live="polite"></div>
@@ -354,7 +344,7 @@
 
 <script>
   const $ = id => document.getElementById(id);
-  const input = $('cmd'), ghost = $('ghost'), keys = $('keys'), hero = $('hero'), run = $('run'), enter = $('enter');
+  const input = $('cmd'), ghost = $('ghost'), keys = $('keys'), hero = $('hero'), run = $('run');
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -475,11 +465,6 @@
     });
     cap.addEventListener('pointerleave', () => { cap.style.removeProperty('--near'); cap.style.removeProperty('--lean'); });
   }
-  hero.addEventListener('pointermove', e => {
-    if (e.pointerType !== 'mouse' || calm.matches) return;
-    enter.style.setProperty('--tx', (e.clientX / innerWidth * 2 - 1).toFixed(2));
-    enter.style.setProperty('--ty', (e.clientY / innerHeight * 2 - 1).toFixed(2));
-  });
 
   // Every key sinks while it's held.
   addEventListener('pointerdown', e => {
@@ -542,9 +527,6 @@
         await wait(130);
       }
       if (turn !== mine) return;
-      tap(enter);
-      await wait(120);
-      if (turn !== mine) return;
     }
     execute(name, reveal);
   }
@@ -556,11 +538,10 @@
     if (!e.detail) tap(cap); // Pressed with the keyboard
     wobble(cap); burst(cap, c);
     prompt(typed + c);
-    if (typed.length >= name.length) { const text = typed, mine = turn; setTimeout(() => { if (turn === mine) { tap(enter); execute(text, true); } }, 220); }
+    if (typed.length >= name.length) { const text = typed, mine = turn; setTimeout(() => { if (turn === mine) { execute(text, true); } }, 220); }
   });
-  enter.addEventListener('click', () => (typed ? execute(typed, true) : play(true)));
 
-  input.addEventListener('input', () => { update(); if (!calm.matches) tap(enter); });
+  input.addEventListener('input', () => update());
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) play(true); });
   for (const e of ['scroll', 'keyup', 'click', 'select']) input.addEventListener(e, () => (ghost.scrollLeft = input.scrollLeft));
 
