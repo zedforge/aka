@@ -52,13 +52,26 @@ A.K.A keeps every alias in one file and turns it into the right syntax for each 
 
 ## Install
 
-**macOS and Linux**
+**Homebrew**
+
+```sh
+brew install zedforge/tap/aka
+```
+
+**Scoop**
+
+```powershell
+scoop bucket add zedforge https://github.com/zedforge/scoop-bucket
+scoop install aka
+```
+
+**macOS and Linux, without a package manager**
 
 ```sh
 curl -fsSL https://github.com/zedforge/aka/releases/latest/download/install.sh | sh
 ```
 
-**Windows (PowerShell)**
+**Windows, without a package manager**
 
 ```powershell
 irm https://github.com/zedforge/aka/releases/latest/download/install.ps1 | iex
@@ -277,7 +290,7 @@ Then delete the `aka` binary (from `~/.local/bin`, or with `cargo uninstall aka`
 
 ## Roadmap
 
-**Next:** Homebrew, Scoop and winget packages, fuzzy search, an interactive picker, export to Markdown or JSON, and conditional aliases (`--requires eza`).
+**Next:** a winget package, fuzzy search, an interactive picker, export to Markdown or JSON, and conditional aliases (`--requires eza`).
 
 **Later:** profiles (`aka profile use work`), "you have an alias for that" hints, fish/zsh abbreviation mode, and usage stats.
 
