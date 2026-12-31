@@ -1596,3 +1596,38 @@ fn sync_between_two_machines() {
     sync(&a, &["off"], "").success();
     sync(&a, &[], "").failure();
 }
+
+/// Windows PowerShell 5.1 comes with Windows and has no `&&` or `||`. One of
+/// them in the init file would stop every alias from loading.
+#[cfg(windows)]
+#[test]
+fn chains_load_in_windows_powershell() {
+    let env = Env::new();
+    env.run(&["add", "both", "echo first && echo second"])
+        .success();
+    env.run(&["add", "either", "cmd /c exit 1 || echo fallback"])
+        .success();
+    env.run(&["add", "neither", "cmd /c exit 1 && echo wrong"])
+        .success();
+    let script = format!(
+        ". '{}'; \"version $($PSVersionTable.PSVersion.Major)\"; both; either; neither",
+        init(&env, "ps1")
+    );
+    let out = in_shell(
+        &env,
+        "powershell",
+        &[
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+        ],
+        &script,
+    );
+    assert!(out.contains("version 5"), "{out}");
+    for text in ["first", "second", "fallback"] {
+        assert!(out.contains(text), "{text}: {out}");
+    }
+    assert!(!out.contains("wrong"), "{out}");
+}
