@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>aka · short names for long commands</title>
 <meta name="description" content="aka gives your long shell commands short names, in bash, zsh, fish and PowerShell. Aliases work right away, with undo, safety checks and suggestions from your history. Free and open source.">
-<meta name="theme-color" content="#08080A">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#2436FF">
+<meta name="color-scheme" content="light">
 <link rel="canonical" href="https://zedforge.github.io/aka/">
 
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -55,280 +55,284 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400;500;700;800&family=Spline+Sans+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="key.png">
 <style>
   :root {
-    --bg: #08080A;
-    --fg: #EDEDEF;
-    --dim: #8A8A93;
-    --faint: #45454D;
-    --hair: rgba(255, 255, 255, 0.08);
-    --dot-a: #C4B5FD;
-    --dot-b: #22D3EE;
-    --sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-    --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
-    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --cobalt: #2436FF; --navy: #0B1050; --orange: #FF4A1C; --ice: #EAF0FF;
+    --sans: "Gabarito", ui-rounded, system-ui, sans-serif;
+    --mono: "Spline Sans Mono", ui-monospace, Menlo, Consolas, monospace;
+    --gut: clamp(20px, 5vw, 72px);
   }
   * { box-sizing: border-box; margin: 0; }
-  html { background: var(--bg); color: var(--fg); -webkit-font-smoothing: antialiased; }
-  body { font: 400 15px/1.6 var(--sans); letter-spacing: -0.005em; }
-  a { color: inherit; text-decoration: none; }
-  ::selection { background: rgba(196, 181, 253, 0.3); }
+  html { background: var(--cobalt); -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { font: 400 19px/1.5 var(--sans); color: var(--navy); }
+  a { color: inherit; }
+  h1, h2, h3 { font-weight: 800; line-height: 1; letter-spacing: -.02em; text-wrap: balance; }
+  h2 { font-size: clamp(38px, 5.6vw, 78px); }
+  p { text-wrap: pretty; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  :focus-visible { outline: 3px solid currentColor; outline-offset: 4px; border-radius: 6px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  section, header, footer { padding-inline: var(--gut); }
 
-  .page { width: min(1080px, calc(100% - 48px)); margin: 0 auto; }
+  /* ---- top ---- */
+  header, .hero { background: var(--cobalt); color: #fff; }
+  header { display: flex; align-items: center; justify-content: space-between; padding-block: 22px; }
+  .mark { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 30px; letter-spacing: -.03em; line-height: 1; }
+  .mark i { width: 42px; aspect-ratio: 836/850; background: url(key.png) center/contain no-repeat; display: grid; justify-items: center; font-style: normal; font-size: 19px; padding-top: 6px; }
+  nav { display: flex; gap: 28px; font-weight: 500; }
+  nav a { text-decoration: none; padding-block: 6px; }
+  nav a:hover { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; }
 
-  /* Top bar */
-  header {
-    display: flex; justify-content: space-between; align-items: center;
-    height: 88px;
-  }
-  .mark svg { height: 22px; width: auto; display: block; }
-  .top-link { font-size: 14px; color: var(--dim); transition: color .3s; }
-  .top-link:hover { color: var(--fg); }
+  .hero { padding-block: clamp(20px, 3.4vh, 64px) clamp(48px, 8vh, 104px); }
+  h1 { font-size: clamp(48px, min(9.2vw, 13.5vh), 138px); line-height: .92; letter-spacing: -.035em; }
+  .lead { margin-top: 18px; max-width: 46em; font-size: clamp(19px, 1.6vw, 23px); line-height: 1.4; }
 
-  /* Hero: one command, compressing */
-  .hero {
-    min-height: calc(100svh - 88px);
-    display: flex; flex-direction: column; justify-content: center;
-    padding-bottom: 12vh;
-  }
-  .stage {
-    font: 400 clamp(20px, 5.8vw, 58px)/1.1 var(--mono);
-    letter-spacing: -0.02em;
-    height: 1.4em; display: flex; align-items: center;
-    white-space: pre;
-  }
-  .stage .ch {
-    display: inline-block; overflow: hidden; width: 0.6em; text-align: center;
-    color: var(--faint); opacity: 0; transform: translateY(0.25em); filter: blur(4px);
-    transition:
-      width 0.9s var(--ease),
-      opacity 0.6s var(--ease),
-      transform 0.7s var(--ease),
-      filter 0.7s var(--ease),
-      color 0.7s var(--ease);
-  }
-  .stage .ch.in { opacity: 1; transform: none; filter: none; }
-  .stage .ch.key.lit { color: var(--fg); }
-  .stage .ch.out { width: 0; opacity: 0; filter: blur(6px); transform: scale(0.8); }
-  .stage .ch.leave { opacity: 0; transform: translateY(-0.25em); filter: blur(4px); }
-  /* A thin cursor in the brand gradient, the page's only color */
-  .stage .caret {
-    display: inline-block; width: 0.08em; height: 0.95em; margin-left: 0.12em; border-radius: 1px;
-    background: linear-gradient(180deg, var(--dot-a), var(--dot-b));
-    opacity: 0; transition: opacity .6s var(--ease);
-  }
-  .stage .caret.on { opacity: 1; animation: blink 1.1s steps(1) .6s infinite; }
-  @keyframes blink { 50% { opacity: 0; } }
+  /* The command you type. A copy sits behind the input so single letters can light up. */
+  .try { margin-top: clamp(24px, 4vh, 56px); }
+  .try label { font-weight: 500; }
+  .field { position: relative; margin-top: 10px; border-bottom: 4px solid #fff; font: 400 clamp(17px, 2.9vw, 42px)/1.5 var(--mono); }
+  .field:focus-within { border-color: #FFB59E; }
+  .field input, .field div { font: inherit; letter-spacing: 0; width: 100%; padding: 4px 6px 8px; white-space: pre; overflow: hidden; }
+  .field div { position: absolute; inset: 0; pointer-events: none; color: #A9B2FF; }
+  .field div b { font-weight: 400; color: #fff; background: var(--orange); border-radius: 5px; box-shadow: 0 0 0 3px var(--orange); }
+  .field input { position: relative; display: block; color: transparent; caret-color: #fff; background: none; border: 0; outline: 0; border-radius: 0; }
+  .field input::selection { background: rgb(255 255 255 / .3); }
+  .examples { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 14px; font-size: 17px; }
+  .examples button { text-decoration: underline; text-decoration-color: #8A95FF; text-underline-offset: 5px; padding-block: 4px; }
+  .examples button:hover { text-decoration-color: #fff; }
 
-  .line {
-    margin-top: 40px; font-size: clamp(17px, 1.6vw, 20px); color: var(--dim);
-    max-width: 30em;
-  }
-  .line b { font-weight: 500; color: var(--fg); }
+  .out { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(28px, 5vw, 80px); margin-top: clamp(22px, 3.6vh, 52px); }
+  .keys { display: flex; }
+  .cap { position: relative; width: clamp(64px, 12.4vw, 184px); margin-right: -.4vw; touch-action: manipulation; }
+  .cap img { display: block; width: 100%; height: auto; }
+  .cap::before { content: ""; position: absolute; inset: 62% 3% -5%; background: #0a1391; border-radius: 22%; filter: blur(9px); transform: translateY(8%); }
+  .cap span { position: absolute; inset: 0; display: block; }
+  .cap em { position: absolute; left: 0; right: 0; top: 23%; transform: translateY(-50%) scaleY(.86); text-align: center; font: 700 clamp(30px, 5.6vw, 84px)/1 var(--sans); color: #fff; }
+  .cap .move { position: relative; display: block; inset: auto; }
+  .cap:focus-visible { outline-offset: 0; border-radius: 20px; }
+  .cap:active .move, .cap.down .move { transform: translateY(7%); }
+  .cap:active::before, .cap.down::before { opacity: .55; transform: translateY(0); }
+  @media (prefers-reduced-motion: no-preference) { .cap .move { transition: transform .11s ease-out; } .cap::before { transition: transform .11s, opacity .11s; } }
+  .sum strong { display: block; font-size: clamp(25px, 3vw, 44px); font-weight: 800; line-height: 1.05; letter-spacing: -.02em; }
+  .sum p { margin-top: 12px; max-width: 28em; color: #D9DEFF; }
+  .line { display: flex; align-items: center; gap: 16px; }
+  .line code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; font: 400 16px/1.5 var(--mono); padding-block: 6px; }
+  .copy { flex: none; font-weight: 700; font-size: 17px; min-width: 4.2em; text-align: right; text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; padding-block: 6px; }
+  .sum .line { margin-top: 18px; }
 
-  .get { margin-top: 44px; max-width: 640px; }
-  .os { display: flex; gap: 20px; font-size: 13px; margin-bottom: 14px; }
-  .os button {
-    font: inherit; color: var(--faint); background: none; border: 0; padding: 0; cursor: pointer;
-    transition: color .3s;
-  }
-  .os button[aria-pressed="true"] { color: var(--fg); }
-  .os button:hover { color: var(--fg); }
-  .cmd {
-    display: flex; align-items: center; gap: 16px;
-    border-bottom: 1px solid var(--hair); padding: 0 0 14px;
-    font: 400 13.5px/1.5 var(--mono); color: var(--dim);
-  }
-  .cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
-  .cmd code::-webkit-scrollbar { display: none; }
-  .cmd code .p { color: var(--faint); user-select: none; }
-  .copy {
-    flex: none; font: 500 12px/1 var(--sans); color: var(--fg); letter-spacing: 0;
-    background: none; border: 0; padding: 4px 0; cursor: pointer; position: relative;
-  }
-  .copy::after {
-    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: currentColor;
-    transform: scaleX(0); transform-origin: right; transition: transform .4s var(--ease);
-  }
-  .copy:hover::after { transform: scaleX(1); transform-origin: left; }
+  /* ---- install ---- */
+  .install { background: var(--orange); padding-block: clamp(56px, 9vh, 104px); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 32px clamp(32px, 6vw, 96px); }
+  .install p { margin-top: 20px; max-width: 24em; }
+  .install p code { font: 600 .9em var(--mono); }
+  .ways { list-style: none; padding: 0; }
+  .ways li { border-top: 3px solid var(--navy); padding: 14px 0 16px; }
+  .ways li:last-child { border-bottom: 3px solid var(--navy); }
+  .ways h3 { font-size: 21px; letter-spacing: -.01em; }
 
-  /* Details: a quiet list */
-  .details { padding: 12vh 0 16vh; }
-  .row {
-    display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 32px;
-    padding: 28px 0; border-top: 1px solid var(--hair);
-    opacity: 0; transform: translateY(12px);
-    transition: opacity 1s var(--ease), transform 1s var(--ease);
-  }
-  .row:last-child { border-bottom: 1px solid var(--hair); }
-  .row.in { opacity: 1; transform: none; }
-  .row .k { font: 400 14px/1.6 var(--mono); color: var(--fg); }
-  .row .v { color: var(--dim); font-size: 16px; max-width: 34em; }
-  .row .v code { font: 400 14px var(--mono); color: var(--fg); }
+  /* ---- agents ---- */
+  .agents { background: var(--ice); padding-block: clamp(64px, 11vh, 132px); }
+  .agents .say { margin-top: 24px; max-width: 36em; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(16px, 2vw, 28px); margin-top: clamp(32px, 5vh, 56px); }
+  .pair h3 { font-size: 26px; margin-bottom: 14px; }
+  .term { background: var(--navy); color: #DDE3FF; border-radius: 18px; padding: 24px 26px; font: 400 15.5px/1.65 var(--mono); overflow-x: auto; white-space: pre; tab-size: 2; }
+  .term b { color: #fff; font-weight: 600; } .term .o { color: #FF9B7E; } .term .d { color: #98A3EE; }
 
-  footer {
-    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
-    padding: 0 0 48px; font-size: 13px; color: var(--faint);
-  }
-  footer a { color: var(--dim); transition: color .3s; }
-  footer a:hover { color: var(--fg); }
+  /* ---- the rest ---- */
+  .more { background: var(--ice); padding-bottom: clamp(64px, 11vh, 132px); }
+  .row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px clamp(32px, 6vw, 96px); align-items: center; padding-block: clamp(30px, 5vh, 52px); border-top: 3px solid var(--navy); }
+  .row h3 { font-size: clamp(28px, 3vw, 42px); }
+  .row p { margin-top: 14px; max-width: 27em; }
+  .row p code { font: 600 .88em var(--mono); }
+  .row .term { align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
 
-  /* Load-in for the text under the command */
-  .rise { opacity: 0; transform: translateY(10px); animation: rise 1.2s var(--ease) forwards; }
-  .r1 { animation-delay: .5s; } .r2 { animation-delay: .7s; }
-  @keyframes rise { to { opacity: 1; transform: none; } }
+  footer { background: var(--cobalt); color: #fff; padding-block: 44px; display: flex; flex-wrap: wrap; gap: 12px 40px; justify-content: space-between; }
+  footer a { text-underline-offset: 4px; }
 
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  :focus-visible { outline: 1px solid var(--fg); outline-offset: 4px; }
-
-  @media (max-width: 640px) {
-    .page { width: calc(100% - 40px); }
-    .row { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 22px 0; }
-    .hero { padding-bottom: 8vh; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation: none !important; transition: none !important; }
-    .rise, .row { opacity: 1; transform: none; }
+  @media (max-width: 860px) {
+    body { font-size: 18px; }
+    .out, .install, .pair, .row { grid-template-columns: minmax(0, 1fr); }
+    .cap { width: clamp(58px, 18.6vw, 130px); }
+    .cap em { font-size: clamp(27px, 8.6vw, 58px); }
+    .term { font-size: 13.5px; padding: 18px; border-radius: 14px; }
+    .row .term { align-self: auto; }
+    .line code { font-size: 14.5px; }
+    nav { gap: 18px; }
   }
 </style>
 </head>
 <body>
-<div class="page">
   <header>
-    <a class="mark" href="./" aria-label="aka">
-      <svg viewBox="-6 122 530 218" aria-hidden="true">
-        <defs><linearGradient id="d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C4B5FD"/><stop offset="1" stop-color="#22D3EE"/></linearGradient></defs>
-        <g fill="none" stroke="#EDEDEF" stroke-width="36" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="63" cy="270" r="46"/><line x1="109" y1="224" x2="109" y2="316"/>
-          <line x1="229" y1="146" x2="229" y2="316"/><line x1="229" y1="290" x2="287" y2="224"/><line x1="253" y1="263" x2="289" y2="316"/>
-          <circle cx="453" cy="270" r="46"/><line x1="499" y1="224" x2="499" y2="316"/>
-        </g>
-        <circle cx="169" cy="312" r="21" fill="url(#d)"/><circle cx="347" cy="312" r="21" fill="url(#d)"/>
-      </svg>
-    </a>
-    <a class="top-link" href="https://github.com/zedforge/aka">GitHub ↗</a>
+    <a class="mark" href="./" aria-label="aka, home"><i aria-hidden="true">a</i>aka</a>
+    <nav aria-label="Main"><a href="#install">Install</a><a href="https://github.com/zedforge/aka">GitHub</a></nav>
   </header>
+<main>
+  <section class="hero">
+    <h1>Stop typing the&nbsp;whole&nbsp;thing.</h1>
+    <p class="lead">aka gives your long shell commands short names. Name one once and it works in bash, zsh, fish and PowerShell.</p>
 
-  <main>
-    <section class="hero">
-      <h1 class="sr">aka: short names for long shell commands</h1>
-      <div class="stage" id="stage" aria-hidden="true"></div>
-      <p class="line rise r1"><b>Short names for long commands.</b> One file, every shell: bash, zsh, fish and PowerShell.</p>
-      <div class="get rise r2">
-        <div class="os" role="group" aria-label="Install for">
-          <button aria-pressed="true" data-os="unix">macOS &amp; Linux</button>
-          <button aria-pressed="false" data-os="win">Windows</button>
-          <button aria-pressed="false" data-os="cargo">Cargo</button>
-        </div>
-        <div class="cmd">
-          <code><span class="p">$ </span><span id="install">curl -fsSL https://github.com/zedforge/aka/releases/latest/download/install.sh | sh</span></code>
-          <button class="copy" id="copy">Copy</button>
+    <div class="try">
+      <label for="cmd">Type a command you’re tired of</label>
+      <div class="field"><div id="ghost" aria-hidden="true"></div><input id="cmd" value="git log --oneline --graph" maxlength="120" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div class="examples" role="group" aria-label="Examples">
+        <button type="button">docker compose up --build</button>
+        <button type="button">kubectl get pods --watch</button>
+        <button type="button">git log --oneline --graph</button>
+      </div>
+      <div class="out">
+        <div class="keys" id="keys" aria-hidden="true"></div>
+        <div class="sum">
+          <strong id="sum" aria-live="polite"></strong>
+          <div class="line"><code id="add"></code><button class="copy" type="button" data-for="add">Copy</button></div>
+          <p><b>aka suggest</b> finds the long commands in your shell history and names them the same way.</p>
         </div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section class="details" aria-label="Details">
-      <div class="row"><div class="k">aka add</div><div class="v">Name any command once. It works right away, in the terminal you're in and every new one.</div></div>
-      <div class="row"><div class="k">aka suggest</div><div class="v">Reads your history, locally, and finds the long commands worth shortening.</div></div>
-      <div class="row"><div class="k">aka undo</div><div class="v">Every change is backed up. Nothing gets replaced without asking.</div></div>
-      <div class="row"><div class="k">aka agent</div><div class="v">AI coding agents copy your aliases, and <code>ls</code> = <code>eza</code> breaks their commands. You keep your alias, they get the real command. It can also teach them your shortcuts.</div></div>
-      <div class="row"><div class="k">aka project</div><div class="v">Aliases that load inside a project and leave when you do. Nothing in a repository loads until you trust it.</div></div>
-      <div class="row"><div class="k">aka sync</div><div class="v">The same aliases on every machine, through your own git repository. You see each change before it lands.</div></div>
-      <div class="row"><div class="k">aka audit</div><div class="v">Tells you when something changes your shell profiles, a favorite hiding place for malware.</div></div>
-    </section>
-  </main>
+<section class="install" id="install">
+  <div>
+    <h2>Install it</h2>
+    <p>Then run <code>aka setup</code> once. It shows which files it will change and asks first.</p>
+  </div>
+  <ul class="ways">
+    <li><h3>Homebrew</h3><div class="line"><code id="i-brew">brew install zedforge/tap/aka</code><button class="copy" type="button" data-for="i-brew">Copy</button></div></li>
+    <li><h3>macOS and Linux</h3><div class="line"><code id="i-sh">curl -fsSL https://github.com/zedforge/aka/releases/latest/download/install.sh | sh</code><button class="copy" type="button" data-for="i-sh">Copy</button></div></li>
+    <li><h3>Windows</h3><div class="line"><code id="i-ps">irm https://github.com/zedforge/aka/releases/latest/download/install.ps1 | iex</code><button class="copy" type="button" data-for="i-ps">Copy</button></div></li>
+    <li><h3>Scoop</h3><div class="line"><code id="i-scoop">scoop bucket add zedforge https://github.com/zedforge/scoop-bucket; scoop install aka</code><button class="copy" type="button" data-for="i-scoop">Copy</button></div></li>
+    <li><h3>Cargo</h3><div class="line"><code id="i-cargo">cargo install --git https://github.com/zedforge/aka</code><button class="copy" type="button" data-for="i-cargo">Copy</button></div></li>
+  </ul>
+</section>
 
-  <footer>
-    <span>MIT · A <a href="https://github.com/zedforge">ZedForge</a> project · No tracking</span>
-    <span><a href="https://github.com/zedforge/aka">Source</a> · <a href="https://github.com/zedforge/aka/releases/latest">Releases</a></span>
-  </footer>
-</div>
+<section class="agents">
+  <h2>Your alias. Your agent’s&nbsp;real&nbsp;command.</h2>
+  <p class="say">Coding agents like Claude Code start with a copy of your shell, aliases included. If <code>ls</code> really runs <code>eza</code>, their commands break. aka checks who’s asking each time.</p>
+  <div class="pair">
+    <div><h3>You type ls</h3><div class="term" tabindex="0" role="region" aria-label="What you get"><span class="d">$</span> <b>ls</b>
+<span class="d">runs</span> <span class="o">eza --icons --git</span>
+
+<span class="d">Your alias, as always.</span></div></div>
+    <div><h3>Your agent types ls</h3><div class="term" tabindex="0" role="region" aria-label="What an agent gets"><span class="d">$</span> <b>ls -t</b>
+<span class="d">runs</span> <span class="o">/bin/ls -t</span>
+
+<span class="d">The real one, with the options it knows.</span></div></div>
+  </div>
+</section>
+
+<section class="more">
+  <div class="row">
+    <div><h3>It finds them for you</h3><p><code>aka suggest</code> reads your shell history on your machine and lists what you keep retyping. It even spots commands where only one word changes.</p></div>
+    <div class="term" tabindex="0" role="region" aria-label="aka suggest"><div><span class="d">$</span> <b>aka suggest</b>
+<span class="d"> #  USED  COMMAND                       NAME</span>
+ 1  9     kubectl logs "$1" -n prod     <span class="o">klnp</span>
+ 2  6     docker compose up -d --build  <span class="o">dcudb</span>
+Add which?</div></div>
+  </div>
+  <div class="row">
+    <div><h3>One set per project</h3><p>Keep a project’s aliases in its <code>.aka.toml</code>. They load when you enter the folder and leave when you do. Nothing from someone else loads until you run <code>aka trust</code>.</p></div>
+    <div class="term" tabindex="0" role="region" aria-label="aka project"><div><span class="d">~/app $</span> <b>aka project add t "cargo test --all-features"</b>
+<span class="o">✓</span> Added `t` → cargo test --all-features to ~/app/.aka.toml</div></div>
+  </div>
+  <div class="row">
+    <div><h3>The same on every machine</h3><p><code>aka sync</code> goes through your own git repository. You see what changed before it lands, and it stops if an alias looks like it holds a password.</p></div>
+    <div class="term" tabindex="0" role="region" aria-label="aka sync"><div><span class="d">$</span> <b>aka sync</b>
+To receive:
+  <span class="o">+</span> gs  git status
+Use the received changes on this machine? [y/N]</div></div>
+  </div>
+  <div class="row">
+    <div><h3>It watches your profile</h3><p>Malware likes to hide a line in <code>.zshrc</code>. After you approve your shell profiles once, <code>aka audit</code> shows you anything that changed.</p></div>
+    <div class="term" tabindex="0" role="region" aria-label="aka audit"><div><span class="d">$</span> <b>aka audit</b>
+~/.zshrc
+  <span class="o">+ nohup node /tmp/x.js &amp;</span>
+    ^ careful: this starts something in the background</div></div>
+  </div>
+  <div class="row">
+    <div><h3>Nothing is final</h3><p>aka asks before it replaces an alias and backs up every change.</p></div>
+    <div class="term" tabindex="0" role="region" aria-label="aka undo"><div><span class="d">$</span> <b>aka rm gs</b>
+<span class="o">✓</span> Removed `gs`.
+<span class="d">$</span> <b>aka undo</b>
+<span class="o">✓</span> Undid "remove gs".</div></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <span>Free and open source, MIT. No tracking. Only <b>aka sync</b> uses the network.</span>
+  <span><a href="https://github.com/zedforge/aka">Source</a> &nbsp; <a href="https://github.com/zedforge/aka/releases/latest">Releases</a> &nbsp; <a href="https://github.com/zedforge">ZedForge</a></span>
+</footer>
 
 <script>
-  const installs = {
-    unix: 'curl -fsSL https://github.com/zedforge/aka/releases/latest/download/install.sh | sh',
-    win: 'irm https://github.com/zedforge/aka/releases/latest/download/install.ps1 | iex',
-    cargo: 'cargo install --git https://github.com/zedforge/aka',
-  };
-  const installEl = document.getElementById('install');
-  const osButtons = document.querySelectorAll('.os button');
-  const pick = os => {
-    osButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.os === os)));
-    installEl.textContent = installs[os];
-  };
-  osButtons.forEach(b => b.addEventListener('click', () => pick(b.dataset.os)));
-  if (/Windows/i.test(navigator.userAgent)) pick('win');
+  const $ = id => document.getElementById(id);
+  const input = $('cmd'), ghost = $('ghost'), keys = $('keys');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-  const copy = document.getElementById('copy');
-  copy.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(installEl.textContent); } catch {}
-    copy.textContent = 'Copied';
-    setTimeout(() => (copy.textContent = 'Copy'), 1500);
-  });
-
-  const io = new IntersectionObserver(es => es.forEach((e, i) => {
-    if (!e.isIntersecting) return;
-    setTimeout(() => e.target.classList.add('in'), i * 90);
-    io.unobserve(e.target);
-  }), { threshold: 0.3 });
-  document.querySelectorAll('.row').forEach(r => io.observe(r));
-
-  // Each alias is hidden inside its command: the marked letters stay, the rest folds away.
-  const examples = [
-    { cmd: 'git log --oneline --graph', keep: [0, 4, 10, 20] },         // g l o g
-    { cmd: 'docker compose up --build', keep: [0, 7, 15, 16] },        // d c u p
-    { cmd: 'kubectl get pods --watch', keep: [0, 8, 12] },             // k g p
-  ];
-  const stage = document.getElementById('stage');
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  function build(ex) {
-    stage.innerHTML = '';
-    const chars = [...ex.cmd].map((c, i) => {
-      const s = document.createElement('span');
-      s.className = 'ch' + (ex.keep.includes(i) ? ' key' : '');
-      s.textContent = c === ' ' ? ' ' : c;
-      stage.append(s);
-      return s;
-    });
-    const dots = document.createElement('span');
-    dots.className = 'caret';
-    stage.append(dots);
-    return { chars, dots };
-  }
-
-  async function play(ex) {
-    const { chars, dots } = build(ex);
-    await sleep(30);
-    // 1. The whole command appears, letter by letter.
-    chars.forEach((c, i) => setTimeout(() => c.classList.add('in'), i * 22));
-    await sleep(chars.length * 22 + 700);
-    // 2. The letters of the alias light up.
-    chars.filter(c => c.classList.contains('key')).forEach((c, i) => setTimeout(() => c.classList.add('lit'), i * 120));
-    await sleep(900);
-    // 3. Everything else folds away and the alias closes up.
-    chars.filter(c => !c.classList.contains('key')).forEach((c, i) => setTimeout(() => c.classList.add('out'), i * 14));
-    await sleep(1100);
-    dots.classList.add('on');
-    await sleep(2400);
-    // 4. Out, before the next one.
-    dots.classList.remove('on');
-    chars.filter(c => c.classList.contains('key')).forEach((c, i) => setTimeout(() => c.classList.add('leave'), i * 60));
-    await sleep(700);
-  }
-
-  (async () => {
-    if (still) {
-      const { chars, dots } = build(examples[0]);
-      chars.forEach(c => c.classList.add('in', ...(c.classList.contains('key') ? ['lit'] : ['out'])));
-      dots.classList.add('on');
-      return;
+  // The rule `aka suggest` uses: the first letter or digit of each word, up to five.
+  function letters(command) {
+    const at = [];
+    for (const word of command.matchAll(/\S+/g)) {
+      if (word[0] === '"$1"') continue; // Stands for an argument
+      const i = word[0].search(/[a-z0-9]/i);
+      if (i >= 0 && at.length < 5) at.push(word.index + i);
     }
-    await sleep(250);
-    for (let i = 0; ; i = (i + 1) % examples.length) await play(examples[i]);
-  })();
+    return at;
+  }
+
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  let shown = null, timers = [];
+  function update() {
+    const command = input.value, at = letters(command);
+    let html = '', from = 0;
+    for (const i of at) { html += esc(command.slice(from, i)) + '<b>' + command[i] + '</b>'; from = i + 1; }
+    ghost.innerHTML = html + esc(command.slice(from));
+    ghost.scrollLeft = input.scrollLeft;
+
+    let name = at.map(i => command[i].toLowerCase()).join('');
+    if (name.length === 1) name += 'x';
+    const trimmed = command.trim();
+    $('sum').textContent = !name ? 'Type a command above.'
+      : trimmed.length > name.length ? `${name.length} keys instead of ${trimmed.length}.` : 'That one’s short enough.';
+    // Quote it the way a shell needs
+    const quoted = /["$`\\!]/.test(trimmed) ? `'${trimmed.replace(/'/g, `'\\''`)}'` : `"${trimmed}"`;
+    $('add').textContent = name ? `aka add ${name} ${quoted}` : 'aka add';
+    if (name !== shown) { shown = name; draw(name); }
+  }
+
+  function draw(name) {
+    timers.forEach(clearTimeout); timers = [];
+    keys.replaceChildren(...[...name].map((c, i) => {
+      const cap = document.createElement('div');
+      cap.className = 'cap';
+      cap.innerHTML = `<div class="move"><img src="key.png" width="440" height="447" alt=""><em>${c}</em></div>`;
+      if (!calm.matches) {
+        timers.push(setTimeout(() => cap.classList.add('down'), 250 + i * 150), setTimeout(() => cap.classList.remove('down'), 380 + i * 150));
+      }
+      return cap;
+    }));
+  }
+
+  input.addEventListener('input', update);
+  for (const e of ['scroll', 'keyup', 'click', 'select']) input.addEventListener(e, () => (ghost.scrollLeft = input.scrollLeft));
+  document.querySelector('.examples').addEventListener('click', e => {
+    if (e.target.matches('button')) { input.value = e.target.textContent; update(); }
+  });
+  update();
+
+  document.addEventListener('click', async e => {
+    const button = e.target.closest('.copy');
+    if (!button) return;
+    const code = $(button.dataset.for);
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      button.textContent = 'Copied';
+    } catch {
+      getSelection().selectAllChildren(code); // Not allowed to copy, so leave it selected
+      button.textContent = 'Selected';
+    }
+    setTimeout(() => (button.textContent = 'Copy'), 1500);
+  });
 </script>
 </body>
 </html>
