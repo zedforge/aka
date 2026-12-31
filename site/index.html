@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>aka · short names for long commands</title>
 <meta name="description" content="aka gives your long shell commands short names, in bash, zsh, fish and PowerShell. Aliases work right away, with undo, safety checks and suggestions from your history. Free and open source.">
-<meta name="theme-color" content="#08080A">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#2436FF">
+<meta name="color-scheme" content="light">
 <link rel="canonical" href="https://zedforge.github.io/aka/">
 
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -24,13 +24,13 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The command git log --oneline --graph with the letters g, l, o and g highlighted, the alias aka makes from it.">
+<meta property="og:image:alt" content="The command npm run dev with the letters n, r and d highlighted, the alias aka makes from it.">
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="aka · short names for long commands">
 <meta name="twitter:description" content="Name a long shell command once and use the short version everywhere: bash, zsh, fish and PowerShell. Free and open source.">
 <meta name="twitter:image" content="https://zedforge.github.io/aka/share.png">
-<meta name="twitter:image:alt" content="The command git log --oneline --graph with the letters g, l, o and g highlighted, the alias aka makes from it.">
+<meta name="twitter:image:alt" content="The command npm run dev with the letters n, r and d highlighted, the alias aka makes from it.">
 <meta name="twitter:creator" content="@morpheus_flc">
 
 <!-- Tells search engines this is a free developer tool -->
@@ -53,282 +53,543 @@
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
 }
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preload" as="font" type="font/woff2" href="fonts/gabarito.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="fonts/spline-sans-mono.woff2" crossorigin>
+<link rel="preload" as="image" href="key.png">
 <style>
+  @font-face { font-family: "Gabarito"; src: url(fonts/gabarito.woff2) format("woff2"); font-weight: 400 900; font-display: swap; }
+  @font-face { font-family: "Spline Sans Mono"; src: url(fonts/spline-sans-mono.woff2) format("woff2"); font-weight: 300 700; font-display: swap; }
   :root {
-    --bg: #08080A;
-    --fg: #EDEDEF;
-    --dim: #8A8A93;
-    --faint: #45454D;
-    --hair: rgba(255, 255, 255, 0.08);
-    --dot-a: #C4B5FD;
-    --dot-b: #22D3EE;
-    --sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-    --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
-    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --cobalt: #2436FF; --navy: #0B1050; --orange: #FF4A1C; --ice: #EAF0FF;
+    --sans: "Gabarito", ui-rounded, system-ui, sans-serif;
+    --mono: "Spline Sans Mono", ui-monospace, Menlo, Consolas, monospace;
+    --gut: clamp(20px, 5vw, 72px);
+    --spring: linear(0, .32 7%, .86 17%, 1.13 26%, 1.17 32%, 1.04 47%, .97 58%, .99 74%, 1);
   }
   * { box-sizing: border-box; margin: 0; }
-  html { background: var(--bg); color: var(--fg); -webkit-font-smoothing: antialiased; }
-  body { font: 400 15px/1.6 var(--sans); letter-spacing: -0.005em; }
-  a { color: inherit; text-decoration: none; }
-  ::selection { background: rgba(196, 181, 253, 0.3); }
 
-  .page { width: min(1080px, calc(100% - 48px)); margin: 0 auto; }
+  /* One scrollbar everywhere: a thin rounded bar on the color underneath it */
+  * { --thumb: #7F8BFF; --track: transparent; scrollbar-width: thin; scrollbar-color: var(--thumb) var(--track); }
+  html { --thumb: #fff; --track: var(--cobalt); }
+  .install * { --thumb: var(--navy); }
+  @media (prefers-contrast: more) { * { --thumb: #fff; } .install * { --thumb: #000; } }
+  @supports not (scrollbar-color: auto) { /* Safari before 26.2 */
+    * { scrollbar-width: auto; }
+    ::-webkit-scrollbar { width: 10px; height: 8px; }
+    ::-webkit-scrollbar-track { background: var(--track); }
+    ::-webkit-scrollbar-thumb { background: var(--thumb); border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
+  }
 
-  /* Top bar */
-  header {
-    display: flex; justify-content: space-between; align-items: center;
-    height: 88px;
-  }
-  .mark svg { height: 22px; width: auto; display: block; }
-  .top-link { font-size: 14px; color: var(--dim); transition: color .3s; }
-  .top-link:hover { color: var(--fg); }
+  html { background: var(--cobalt); -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+  body { font: 400 19px/1.5 var(--sans); color: var(--navy); overflow-x: clip; }
+  a { color: inherit; }
+  h1, h2, h3 { font-weight: 800; line-height: 1; letter-spacing: -.02em; text-wrap: balance; }
+  h2 { font-size: clamp(38px, 5.6vw, 78px); }
+  p { text-wrap: pretty; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  :focus-visible { outline: 3px solid currentColor; outline-offset: 4px; border-radius: 6px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  section, header, footer { padding-inline: max(var(--gut), env(safe-area-inset-left)) max(var(--gut), env(safe-area-inset-right)); }
 
-  /* Hero: one command, compressing */
-  .hero {
-    min-height: calc(100svh - 88px);
-    display: flex; flex-direction: column; justify-content: center;
-    padding-bottom: 12vh;
-  }
-  .stage {
-    font: 400 clamp(20px, 5.8vw, 58px)/1.1 var(--mono);
-    letter-spacing: -0.02em;
-    height: 1.4em; display: flex; align-items: center;
-    white-space: pre;
-  }
-  .stage .ch {
-    display: inline-block; overflow: hidden; width: 0.6em; text-align: center;
-    color: var(--faint); opacity: 0; transform: translateY(0.25em); filter: blur(4px);
-    transition:
-      width 0.9s var(--ease),
-      opacity 0.6s var(--ease),
-      transform 0.7s var(--ease),
-      filter 0.7s var(--ease),
-      color 0.7s var(--ease);
-  }
-  .stage .ch.in { opacity: 1; transform: none; filter: none; }
-  .stage .ch.key.lit { color: var(--fg); }
-  .stage .ch.out { width: 0; opacity: 0; filter: blur(6px); transform: scale(0.8); }
-  .stage .ch.leave { opacity: 0; transform: translateY(-0.25em); filter: blur(4px); }
-  /* A thin cursor in the brand gradient, the page's only color */
-  .stage .caret {
-    display: inline-block; width: 0.08em; height: 0.95em; margin-left: 0.12em; border-radius: 1px;
-    background: linear-gradient(180deg, var(--dot-a), var(--dot-b));
-    opacity: 0; transition: opacity .6s var(--ease);
-  }
-  .stage .caret.on { opacity: 1; animation: blink 1.1s steps(1) .6s infinite; }
-  @keyframes blink { 50% { opacity: 0; } }
+  /* Without JavaScript the page shows the finished example, and hides what couldn't work */
+  @media (scripting: none) { .js, .examples, .copy { display: none !important; } .try input, .cap { pointer-events: none; } }
 
-  .line {
-    margin-top: 40px; font-size: clamp(17px, 1.6vw, 20px); color: var(--dim);
-    max-width: 30em;
-  }
-  .line b { font-weight: 500; color: var(--fg); }
+  /* ---- top ---- */
+  header, .hero { color: #fff; }
+  header { display: flex; align-items: center; justify-content: space-between; padding-block: 18px; position: relative; z-index: 2; }
+  .mark { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 30px; letter-spacing: -.03em; line-height: 1; min-height: 44px; }
+  .mark img { height: 44px; width: 44px; margin-left: -3px; }
+  nav { display: flex; gap: 28px; font-weight: 500; }
+  nav a, footer a { text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; background: linear-gradient(currentColor, currentColor) 0 calc(50% + .72em) / 0 2px no-repeat; }
+  nav a:hover, footer a:hover { background-size: 100% 2px; }
+  footer a { background-size: 100% 2px; } footer a:hover { background-size: 0 2px; }
 
-  .get { margin-top: 44px; max-width: 640px; }
-  .os { display: flex; gap: 20px; font-size: 13px; margin-bottom: 14px; }
-  .os button {
-    font: inherit; color: var(--faint); background: none; border: 0; padding: 0; cursor: pointer;
-    transition: color .3s;
-  }
-  .os button[aria-pressed="true"] { color: var(--fg); }
-  .os button:hover { color: var(--fg); }
-  .cmd {
-    display: flex; align-items: center; gap: 16px;
-    border-bottom: 1px solid var(--hair); padding: 0 0 14px;
-    font: 400 13.5px/1.5 var(--mono); color: var(--dim);
-  }
-  .cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
-  .cmd code::-webkit-scrollbar { display: none; }
-  .cmd code .p { color: var(--faint); user-select: none; }
-  .copy {
-    flex: none; font: 500 12px/1 var(--sans); color: var(--fg); letter-spacing: 0;
-    background: none; border: 0; padding: 4px 0; cursor: pointer; position: relative;
-  }
-  .copy::after {
-    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: currentColor;
-    transform: scaleX(0); transform-origin: right; transition: transform .4s var(--ease);
-  }
-  .copy:hover::after { transform: scaleX(1); transform-origin: left; }
+  .hero { position: relative; padding-block: clamp(20px, 3.4vh, 64px) clamp(48px, 8vh, 96px); overflow-x: clip; }
+  h1 { font-size: clamp(46px, min(9.2vw, 13.5vh), 138px); line-height: .92; letter-spacing: -.035em; }
+  .lead { margin-top: 18px; max-width: 31em; font-size: clamp(19px, 1.6vw, 23px); line-height: 1.4; }
 
-  /* Details: a quiet list */
-  .details { padding: 12vh 0 16vh; }
-  .row {
-    display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 32px;
-    padding: 28px 0; border-top: 1px solid var(--hair);
-    opacity: 0; transform: translateY(12px);
-    transition: opacity 1s var(--ease), transform 1s var(--ease);
+  .try { margin-top: clamp(24px, 4vh, 56px); }
+  .try label { font-weight: 500; }
+  .field { position: relative; z-index: 1; margin-top: 10px; border-bottom: 4px solid #fff; font: 400 clamp(18px, 2.9vw, 42px)/1.5 var(--mono); }
+  .field:focus-within { border-color: #FFB59E; }
+  .field input, .field div { font: inherit; letter-spacing: 0; width: 100%; padding: 4px 6px 8px; white-space: pre; overflow: hidden; }
+  .field div { position: absolute; inset: 0; pointer-events: none; color: #A9B2FF; }
+  .field div b, .fly { font-weight: 400; color: #fff; background: var(--orange); border-radius: 5px; box-shadow: 0 0 0 3px var(--orange); }
+  .field input { position: relative; display: block; color: transparent; caret-color: #fff; background: none; border: 0; outline: 0; border-radius: 0; }
+  .field input::selection { background: rgb(255 255 255 / .3); }
+  .fly { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; font-family: var(--mono); line-height: 1.2; }
+  .examples { display: flex; flex-wrap: wrap; gap: 0 22px; margin-top: 6px; font-size: 17px; }
+  .examples button { min-height: 44px; text-decoration: underline; text-decoration-color: #8A95FF; text-underline-offset: 5px; white-space: nowrap; }
+  .examples button:hover { text-decoration-color: #fff; }
+
+  /* ---- keys ---- */
+  .cap { position: relative; display: block; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .cap::before { content: ""; position: absolute; inset: 62% 3% -5%; background: var(--shade, #0a1391); border-radius: 22%; filter: blur(9px); transform: translateY(8%) scale(calc(1 - var(--near, 0) * .06)); opacity: calc(1 - var(--near, 0) * .3); }
+  .cap .move { position: relative; display: block; transform: translateY(calc(var(--near, 0) * -9%)) rotate(calc(var(--lean, 0) * 4deg)); transform-origin: 50% 90%; }
+  .cap img { display: block; width: 100%; height: auto; -webkit-user-drag: none; }
+  .cap em { position: absolute; left: 0; right: 0; top: 25%; transform: translateY(-50%) scaleY(.86); text-align: center; font: 700 var(--legend)/1 var(--sans); color: #fff; }
+  .cap.wait em { opacity: 0; }
+  .cap:focus-visible { outline-offset: 2px; border-radius: 20px; }
+  .cap.down .move { transform: translateY(8%); }
+  .cap.down::before { opacity: .55; transform: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .cap .move { transition: transform .55s var(--spring); }
+    .cap.down .move { transition: transform .07s ease-out; }
+    .cap::before { transition: transform .3s, opacity .3s; }
+    nav a, footer a { transition: background-size .3s cubic-bezier(.2, .8, .2, 1); }
   }
-  .row:last-child { border-bottom: 1px solid var(--hair); }
-  .row.in { opacity: 1; transform: none; }
-  .row .k { font: 400 14px/1.6 var(--mono); color: var(--fg); }
-  .row .v { color: var(--dim); font-size: 16px; max-width: 34em; }
-  .row .v code { font: 400 14px var(--mono); color: var(--fg); }
+  .pop { position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; font: 800 28px/1 var(--sans); color: #fff; }
 
-  footer {
-    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
-    padding: 0 0 48px; font-size: 13px; color: var(--faint);
+  .out { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(28px, 5vw, 80px); margin-top: clamp(18px, 3vh, 44px); }
+  .keys { display: flex; min-height: clamp(66px, 12.7vw, 189px); }
+  .keys .cap { width: clamp(64px, 12.4vw, 184px); margin-right: -.4vw; --legend: clamp(30px, 5.6vw, 84px); }
+  .sum strong { display: block; font-size: clamp(25px, 3vw, 44px); font-weight: 800; line-height: 1.05; letter-spacing: -.02em; text-wrap: balance; }
+  .sum p { margin-top: 8px; max-width: 28em; color: #D9DEFF; }
+  .line { display: flex; align-items: center; gap: 16px; }
+  .line code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; font: 400 16px/1.5 var(--mono); padding-block: 10px; }
+  .line code::-webkit-scrollbar { display: none; }
+  @property --cut { syntax: "<length>"; inherits: false; initial-value: 0px; }
+  @supports (animation-timeline: scroll()) { /* Fades a cut-off command until you scroll to its end */
+    .line code { mask: linear-gradient(to right, #000 calc(100% - var(--cut)), transparent); animation: cut linear both; animation-timeline: scroll(self inline); animation-range: calc(100% - 56px) 100%; }
+    @keyframes cut { from { --cut: 56px; } }
   }
-  footer a { color: var(--dim); transition: color .3s; }
-  footer a:hover { color: var(--fg); }
+  .copy { flex: none; font-weight: 700; font-size: 17px; min-width: 4.4em; min-height: 44px; text-align: right; text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; }
+  .copy:hover { text-underline-offset: 8px; }
+  .sum .line { margin-top: 8px; }
+  .sum .line code { flex: 0 1 auto; }
+  .sum .copy { text-align: left; }
 
-  /* Load-in for the text under the command */
-  .rise { opacity: 0; transform: translateY(10px); animation: rise 1.2s var(--ease) forwards; }
-  .r1 { animation-delay: .5s; } .r2 { animation-delay: .7s; }
-  @keyframes rise { to { opacity: 1; transform: none; } }
 
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  :focus-visible { outline: 1px solid var(--fg); outline-offset: 4px; }
-
-  @media (max-width: 640px) {
-    .page { width: calc(100% - 40px); }
-    .row { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 22px 0; }
-    .hero { padding-bottom: 8vh; }
+  /* ---- terminals ---- */
+  .term { background: var(--navy); color: #DDE3FF; border-radius: 18px; padding: 22px 26px; font: 400 15.5px/1.65 var(--mono); overflow-x: auto; overscroll-behavior-x: contain; white-space: pre; tab-size: 2; }
+  .term div { min-height: 1.65em; }
+  .term b { color: #fff; font-weight: 600; } .term .o { color: #FF9B7E; } .term .d { color: #98A3EE; } .term .y { color: #FFD479; } .term .g { color: #7FE3B0; }
+  .run { margin-top: clamp(26px, 4.4vh, 48px); min-height: calc(6 * 1.65em + 44px); }
+  .caret { display: inline-block; width: .6em; height: 1.15em; vertical-align: -.2em; background: var(--orange); }
+  @media (prefers-reduced-motion: no-preference) {
+    .caret { animation: blink 1s steps(1) 4; }
+    @keyframes blink { 50% { opacity: 0; } }
+    .print { animation: print .28s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(var(--n) * 70ms); }
+    @keyframes print { from { opacity: 0; transform: translateY(8px); } }
   }
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation: none !important; transition: none !important; }
-    .rise, .row { opacity: 1; transform: none; }
+
+  /* ---- install ---- */
+  .install { background: var(--orange); padding-block: clamp(56px, 9vh, 104px); }
+  .install h2 + p { margin-top: 18px; max-width: 34em; }
+  .install code { font-family: var(--mono); }
+  .install p code { font: 600 .9em var(--mono); }
+  .best { display: flex; align-items: center; gap: 20px; margin-top: 30px; padding: 12px 26px; background: var(--navy); color: #fff; border-radius: 18px; }
+  .best code { font-size: clamp(16px, 2vw, 25px); padding-block: 16px; }
+  .best code { --thumb: #fff; }
+  details { margin-top: 22px; interpolate-size: allow-keywords; }
+  summary { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: ""; width: .5em; height: .5em; border: solid; border-width: 0 3px 3px 0; rotate: -45deg; }
+  [open] > summary::before { rotate: 45deg; }
+  details::details-content { height: 0; overflow: clip; }
+  details[open]::details-content { height: auto; }
+  @media (prefers-reduced-motion: no-preference) {
+    summary::before { transition: rotate .25s; }
+    details::details-content { transition: height .4s cubic-bezier(.2, .8, .2, 1), content-visibility .4s allow-discrete; }
+  }
+  .ways { list-style: none; padding: 0; margin-top: 12px; }
+  .ways li { border-top: 3px solid var(--navy); padding: 8px 0; display: grid; grid-template-columns: 11em minmax(0, 1fr); align-items: center; gap: 0 24px; }
+  .ways li[hidden] { display: none; }
+  .ways h3 { font-size: 21px; letter-spacing: -.01em; }
+
+  /* ---- agents ---- */
+  .agents { background: var(--ice); padding-block: clamp(64px, 11vh, 132px) clamp(56px, 9vh, 104px); }
+  .agents .say { margin-top: 24px; max-width: 36em; }
+  .agents .say code { font: 600 .88em var(--mono); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(20px, 3vw, 44px); margin-top: clamp(32px, 5vh, 56px); }
+  .pair > div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 20px; align-items: center; min-width: 0; }
+  .pair h3 { font-size: clamp(24px, 2.4vw, 32px); }
+  .pair .cap { width: 112px; --legend: 46px; }
+  .pair .term { grid-column: 1 / -1; margin-top: 26px; min-height: calc(4 * 1.65em + 44px); }
+  .agents .cap, .more .cap { --shade: #9FA9DE; }
+
+  /* ---- the rest ---- */
+  .more { background: var(--ice); padding-bottom: clamp(64px, 11vh, 132px); }
+  .row { display: grid; grid-template-columns: auto minmax(0, 4fr) minmax(0, 7fr); gap: 24px clamp(22px, 3.4vw, 52px); align-items: center; padding-block: clamp(30px, 5vh, 52px); border-top: 3px solid var(--navy); }
+  .row .cap { width: clamp(84px, 8.4vw, 124px); --legend: clamp(34px, 3.6vw, 54px); }
+  .row h3 { font-size: clamp(27px, 2.8vw, 40px); }
+  .row p { margin-top: 12px; max-width: 27em; }
+  .row p code { font: 600 .88em var(--mono); }
+
+  footer { background: var(--cobalt); color: #fff; padding-block: 36px max(36px, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 40px; justify-content: space-between; }
+  footer nav { gap: 24px; }
+
+  @media (max-width: 1100px) {
+    .row { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+    .row p { max-width: 36em; }
+    .row .term { grid-column: 1 / -1; }
+  }
+  @media (max-width: 860px) {
+    body { font-size: 18px; }
+    h1 { font-size: clamp(38px, 12.6vw, 104px); }
+    h2 { font-size: clamp(28px, 9.6vw, 64px); } /* Narrow enough for a 320px phone */
+    .lead { max-width: 30em; }
+    .field { font-size: clamp(17px, 5vw, 32px); }
+    /* One swipeable row instead of a stack */
+    .examples { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(var(--gut) * -1); padding-inline: var(--gut); scroll-padding-inline: var(--gut); }
+    .examples::-webkit-scrollbar { display: none; }
+    .out { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+    .keys { min-height: 0; }
+    /* As wide as the screen allows, however many letters there are */
+    .keys .cap { flex: 0 1 calc((100% + 8px) / max(var(--count, 2), 2.6)); width: auto; min-width: 0; max-width: 150px; margin-right: -2px; --legend: clamp(28px, calc(38vw / max(var(--count, 2), 2.6)), 64px); }
+    .sum strong { font-size: clamp(27px, 7.6vw, 44px); }
+    .sum .line code { font-size: 14.5px; }
+    .term { font-size: 13px; padding: 18px; border-radius: 14px; }
+    .run, .row .term { white-space: pre-wrap; }
+    #t-suggest { white-space: pre; font-size: clamp(10.6px, 2.95vw, 13px); padding-inline: 16px; }
+    .run { min-height: calc(6 * 1.65em + 36px); }
+    .best { padding: 14px 18px 6px; flex-wrap: wrap; gap: 0; border-radius: 14px; }
+    .best code { flex: 1 0 100%; white-space: normal; overflow-wrap: anywhere; padding-block: 0; mask: none; }
+    .best .copy { text-align: left; }
+    .ways li { grid-template-columns: minmax(0, 1fr); padding: 12px 0 4px; }
+    .ways .line code { font-size: 14.5px; }
+    .pair { grid-template-columns: minmax(0, 1fr); gap: 44px; }
+    .pair .cap { width: 92px; --legend: 38px; }
+    .pair .term { margin-top: 20px; }
+    .row { gap: 20px 18px; padding-block: 34px; }
+    .row .cap { width: 76px; --legend: 32px; }
+    nav { gap: 20px; }
   }
 </style>
 </head>
 <body>
-<div class="page">
   <header>
-    <a class="mark" href="./" aria-label="aka">
-      <svg viewBox="-6 122 530 218" aria-hidden="true">
-        <defs><linearGradient id="d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C4B5FD"/><stop offset="1" stop-color="#22D3EE"/></linearGradient></defs>
-        <g fill="none" stroke="#EDEDEF" stroke-width="36" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="63" cy="270" r="46"/><line x1="109" y1="224" x2="109" y2="316"/>
-          <line x1="229" y1="146" x2="229" y2="316"/><line x1="229" y1="290" x2="287" y2="224"/><line x1="253" y1="263" x2="289" y2="316"/>
-          <circle cx="453" cy="270" r="46"/><line x1="499" y1="224" x2="499" y2="316"/>
-        </g>
-        <circle cx="169" cy="312" r="21" fill="url(#d)"/><circle cx="347" cy="312" r="21" fill="url(#d)"/>
-      </svg>
-    </a>
-    <a class="top-link" href="https://github.com/zedforge/aka">GitHub ↗</a>
+    <a class="mark" href="./" aria-label="aka, home"><img src="logo.svg" width="44" height="44" alt="">aka</a>
+    <nav aria-label="Main"><a href="#install">Install</a><a href="https://github.com/zedforge/aka">GitHub</a></nav>
   </header>
+<main>
+  <section class="hero" id="hero">
+    <h1>Stop typing<br>the&nbsp;whole&nbsp;thing.</h1>
+    <p class="lead">aka gives your long shell commands short names. Name one once and it works in bash, zsh, fish and PowerShell.</p>
 
-  <main>
-    <section class="hero">
-      <h1 class="sr">aka: short names for long shell commands</h1>
-      <div class="stage" id="stage" aria-hidden="true"></div>
-      <p class="line rise r1"><b>Short names for long commands.</b> One file, every shell: bash, zsh, fish and PowerShell.</p>
-      <div class="get rise r2">
-        <div class="os" role="group" aria-label="Install for">
-          <button aria-pressed="true" data-os="unix">macOS &amp; Linux</button>
-          <button aria-pressed="false" data-os="win">Windows</button>
-          <button aria-pressed="false" data-os="cargo">Cargo</button>
-        </div>
-        <div class="cmd">
-          <code><span class="p">$ </span><span id="install">curl -fsSL https://github.com/zedforge/aka/releases/latest/download/install.sh | sh</span></code>
-          <button class="copy" id="copy">Copy</button>
+    <div class="try">
+      <label for="cmd">Type a command you’re tired of</label>
+      <div class="field"><div id="ghost" aria-hidden="true"><b>n</b>pm <b>r</b>un <b>d</b>ev</div><input id="cmd" value="npm run dev" maxlength="120" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div class="examples" role="group" aria-label="Examples">
+        <button type="button">git status</button>
+        <button type="button">docker compose up</button>
+        <button type="button">npm run dev</button>
+      </div>
+      <div class="out">
+        <div class="keys" id="keys" role="group" aria-label="The short name, one key per letter" style="--count:3"><button class="cap" type="button" data-key="n" aria-label="n"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>n</em></span></button><button class="cap" type="button" data-key="r" aria-label="r"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>r</em></span></button><button class="cap" type="button" data-key="d" aria-label="d"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>d</em></span></button></div>
+        <div class="sum">
+          <strong id="sum">3 keys instead of 11.</strong>
+          <div class="line"><code id="add">aka add nrd "npm run dev"</code><button class="copy" type="button" data-for="add">Copy</button></div>
+          <p class="js">Press the keys in order to run it.</p>
         </div>
       </div>
-    </section>
+      <div class="term run" id="run" tabindex="0" role="region" aria-label="Terminal"><div><span class="d">$</span> <b>nrd</b></div><div><span class="d">&gt; app@1.0.0 dev</span></div><div><span class="d">&gt; vite</span></div><div></div><div>  <span class="g">VITE</span> ready in <b>214</b> ms</div><div>  <span class="g">➜</span>  Local: <span class="y">http://localhost:5173/</span></div></div>
+      <div class="sr" id="live" aria-live="polite"></div>
+    </div>
+  </section>
 
-    <section class="details" aria-label="Details">
-      <div class="row"><div class="k">aka add</div><div class="v">Name any command once. It works right away, in the terminal you're in and every new one.</div></div>
-      <div class="row"><div class="k">aka suggest</div><div class="v">Reads your history, locally, and finds the long commands worth shortening.</div></div>
-      <div class="row"><div class="k">aka undo</div><div class="v">Every change is backed up. Nothing gets replaced without asking.</div></div>
-      <div class="row"><div class="k">aka agent</div><div class="v">AI coding agents copy your aliases, and <code>ls</code> = <code>eza</code> breaks their commands. You keep your alias, they get the real command. It can also teach them your shortcuts.</div></div>
-      <div class="row"><div class="k">aka project</div><div class="v">Aliases that load inside a project and leave when you do. Nothing in a repository loads until you trust it.</div></div>
-      <div class="row"><div class="k">aka sync</div><div class="v">The same aliases on every machine, through your own git repository. You see each change before it lands.</div></div>
-      <div class="row"><div class="k">aka audit</div><div class="v">Tells you when something changes your shell profiles, a favorite hiding place for malware.</div></div>
-    </section>
-  </main>
+<section class="install" id="install">
+  <h2>Install it</h2>
+  <p>Then run <code>aka setup</code> once. It shows which files it will change and asks first.</p>
+  <div class="best line"><code id="best">brew install zedforge/tap/aka</code><button class="copy" type="button" data-for="best">Copy</button></div>
+  <details>
+    <summary>Other ways to install</summary>
+    <ul class="ways">
+      <li data-os="mac" hidden><h3>Homebrew</h3><div class="line"><code id="i-brew">brew install zedforge/tap/aka</code><button class="copy" type="button" data-for="i-brew">Copy</button></div></li>
+      <li data-os="linux"><h3>macOS and Linux</h3><div class="line"><code id="i-sh">curl -fsSL https://github.com/zedforge/aka/releases/latest/download/install.sh | sh</code><button class="copy" type="button" data-for="i-sh">Copy</button></div></li>
+      <li data-os="win"><h3>Windows</h3><div class="line"><code id="i-ps">irm https://github.com/zedforge/aka/releases/latest/download/install.ps1 | iex</code><button class="copy" type="button" data-for="i-ps">Copy</button></div></li>
+      <li><h3>Scoop</h3><div class="line"><code id="i-scoop">scoop bucket add zedforge https://github.com/zedforge/scoop-bucket; scoop install aka</code><button class="copy" type="button" data-for="i-scoop">Copy</button></div></li>
+      <li><h3>Cargo</h3><div class="line"><code id="i-cargo">cargo install --git https://github.com/zedforge/aka</code><button class="copy" type="button" data-for="i-cargo">Copy</button></div></li>
+    </ul>
+  </details>
+</section>
 
-  <footer>
-    <span>MIT · A <a href="https://github.com/zedforge">ZedForge</a> project · No tracking</span>
-    <span><a href="https://github.com/zedforge/aka">Source</a> · <a href="https://github.com/zedforge/aka/releases/latest">Releases</a></span>
-  </footer>
-</div>
+<section class="agents">
+  <h2>Same key. Your&nbsp;alias, their&nbsp;real&nbsp;command.</h2>
+  <p class="say">Coding agents like Claude Code start with a copy of your shell, aliases included. If <code>ls</code> really runs <code>eza</code>, their commands break. aka checks who’s asking each time.</p>
+  <div class="pair">
+    <div><button class="cap" type="button" data-play="t-you" aria-label="Run ls as you"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>ls</em></span></button><h3>You press it</h3><div class="term" id="t-you" tabindex="0" role="region" aria-label="What you get"><div><span class="d">$</span> <b>ls</b> <span class="d">→ eza --long --git</span></div><div><span class="d">drwxr-xr-x</span>  <span class="y">-</span>     <span class="d">-- 31 Dec</span>  <span class="o">src</span></div><div><span class="d">.rw-r--r--</span>  <span class="y">1.2k</span>  <span class="g">-M</span> <span class="d">31 Dec</span>  Cargo.toml</div><div><span class="d">.rw-r--r--</span>  <span class="y">15k</span>   <span class="d">-- 31 Dec</span>  README.md</div></div></div>
+    <div><button class="cap" type="button" data-play="t-agent" aria-label="Run ls as an agent"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>ls</em></span></button><h3>Your agent presses it</h3><div class="term" id="t-agent" tabindex="0" role="region" aria-label="What an agent gets"><div><span class="d">$</span> <b>ls</b> <span class="d">→ /bin/ls</span></div><div>Cargo.toml</div><div>README.md</div><div>src</div></div></div>
+  </div>
+</section>
+
+<section class="more">
+  <div class="row">
+    <button class="cap" type="button" data-play="t-suggest" aria-label="Replay aka suggest"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>?</em></span></button>
+    <div><h3>It finds them for you</h3><p><code>aka suggest</code> reads your shell history on your machine and lists what you keep retyping. It even spots commands where only one word changes.</p></div>
+    <div class="term" id="t-suggest" tabindex="0" role="region" aria-label="aka suggest"><div><span class="d">$</span> <b>aka suggest</b></div><div><span class="d"> #  USED  COMMAND                       NAME</span></div><div> 1  9     kubectl logs "$1" -n prod     <span class="o">klnp</span></div><div> 2  6     docker compose up -d --build  <span class="o">dcudb</span></div><div>Add which?</div></div>
+  </div>
+  <div class="row">
+    <button class="cap" type="button" data-play="t-project" aria-label="Replay aka project"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>t</em></span></button>
+    <div><h3>One set per project</h3><p>Keep a project’s aliases in its <code>.aka.toml</code>. They load when you enter the folder and leave when you do. Nothing from someone else loads until you run <code>aka trust</code>.</p></div>
+    <div class="term" id="t-project" tabindex="0" role="region" aria-label="aka project"><div><span class="d">$</span> <b>aka project add t "cargo test"</b></div><div><span class="o">✓</span> Added `t` → cargo test to ~/app/.aka.toml</div></div>
+  </div>
+  <div class="row">
+    <button class="cap" type="button" data-play="t-sync" aria-label="Replay aka sync"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>+</em></span></button>
+    <div><h3>The same on every machine</h3><p><code>aka sync</code> goes through your own git repository. You see what changed before it lands, and it stops if an alias looks like it holds a password.</p></div>
+    <div class="term" id="t-sync" tabindex="0" role="region" aria-label="aka sync"><div><span class="d">$</span> <b>aka sync</b></div><div>To receive:</div><div>  <span class="o">+</span> gs  git status</div><div>Use the received changes on this machine? [y/N]</div></div>
+  </div>
+  <div class="row">
+    <button class="cap" type="button" data-play="t-audit" aria-label="Replay aka audit"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>!</em></span></button>
+    <div><h3>It watches your profile</h3><p>Malware likes to hide a line in <code>.zshrc</code>. After you approve your shell profiles once, <code>aka audit</code> shows you anything that changed.</p></div>
+    <div class="term" id="t-audit" tabindex="0" role="region" aria-label="aka audit"><div><span class="d">$</span> <b>aka audit</b></div><div>~/.zshrc</div><div>  <span class="o">+ nohup node /tmp/x.js &amp;</span></div><div>    ^ careful: this starts something in the background</div></div>
+  </div>
+  <div class="row">
+    <button class="cap" type="button" data-play="t-undo" aria-label="Replay aka undo"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>z</em></span></button>
+    <div><h3>Nothing is final</h3><p>aka asks before it replaces an alias and backs up every change.</p></div>
+    <div class="term" id="t-undo" tabindex="0" role="region" aria-label="aka undo"><div><span class="d">$</span> <b>aka rm gs</b></div><div><span class="o">✓</span> Removed `gs`.</div><div><span class="d">$</span> <b>aka undo</b></div><div><span class="o">✓</span> Undid "remove gs".</div></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <span>Free and open source, MIT. No tracking. Only <b>aka sync</b> uses the network.</span>
+  <nav aria-label="Project"><a href="https://github.com/zedforge/aka">Source</a><a href="https://github.com/zedforge/aka/releases/latest">Releases</a><a href="https://github.com/zedforge">ZedForge</a></nav>
+</footer>
 
 <script>
-  const installs = {
-    unix: 'curl -fsSL https://github.com/zedforge/aka/releases/latest/download/install.sh | sh',
-    win: 'irm https://github.com/zedforge/aka/releases/latest/download/install.ps1 | iex',
-    cargo: 'cargo install --git https://github.com/zedforge/aka',
-  };
-  const installEl = document.getElementById('install');
-  const osButtons = document.querySelectorAll('.os button');
-  const pick = os => {
-    osButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.os === os)));
-    installEl.textContent = installs[os];
-  };
-  osButtons.forEach(b => b.addEventListener('click', () => pick(b.dataset.os)));
-  if (/Windows/i.test(navigator.userAgent)) pick('win');
+  const $ = id => document.getElementById(id);
+  const input = $('cmd'), ghost = $('ghost'), keys = $('keys'), hero = $('hero'), run = $('run');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const wait = ms => new Promise(r => setTimeout(r, ms));
 
-  const copy = document.getElementById('copy');
-  copy.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(installEl.textContent); } catch {}
-    copy.textContent = 'Copied';
-    setTimeout(() => (copy.textContent = 'Copy'), 1500);
+  // What the examples print. Anything else shows the full command it stands for.
+  const outputs = {
+    'git status': ['On branch <span class="g">main</span>', "Your branch is up to date with 'origin/main'.", '', 'nothing to commit, working tree clean'],
+    'npm run dev': ['<span class="d">&gt; app@1.0.0 dev</span>', '<span class="d">&gt; vite</span>', '', '  <span class="g">VITE</span> ready in <b>214</b> ms', '  <span class="g">➜</span>  Local: <span class="y">http://localhost:5173/</span>'],
+    'docker compose up': ['<span class="d">[+] Running 2/2</span>', ' <span class="g">✔</span> Container app-db-1   <span class="g">Created</span>', ' <span class="g">✔</span> Container app-web-1  <span class="g">Created</span>', 'Attaching to db-1, web-1', '<span class="y">web-1  |</span> Listening on port 3000'],
+  };
+
+  /* ---- naming: the rule `aka suggest` uses, the first letter or digit of each word, up to five ---- */
+  function letters(command) {
+    const at = [];
+    for (const word of command.matchAll(/\S+/g)) {
+      if (word[0] === '"$1"') continue; // Stands for an argument
+      const i = word[0].search(/[a-z0-9]/i);
+      if (i >= 0 && at.length < 5) at.push(word.index + i);
+    }
+    return at;
+  }
+
+  let name = null, typed = '', turn = 0, quiet;
+
+  function update({ play = false } = {}) {
+    const command = input.value, at = letters(command);
+    let html = '', from = 0;
+    for (const i of at) { html += esc(command.slice(from, i)) + '<b>' + command[i] + '</b>'; from = i + 1; }
+    ghost.innerHTML = html + esc(command.slice(from));
+    ghost.scrollLeft = input.scrollLeft;
+
+    let next = at.map(i => command[i].toLowerCase()).join('');
+    if (next.length === 1) next += 'x';
+    const trimmed = command.trim();
+    $('sum').textContent = !next ? 'Type a command above.'
+      : trimmed.length > next.length ? `${next.length} keys instead of ${trimmed.length}.` : 'That one’s short enough.';
+    // Quote it the way a shell needs
+    const quoted = /["$`\\!]/.test(trimmed) ? `'${trimmed.replace(/'/g, `'\\''`)}'` : `"${trimmed}"`;
+    $('add').textContent = next ? `aka add ${next} ${quoted}` : 'aka add';
+    clearTimeout(quiet);
+    quiet = setTimeout(() => { $('live').textContent = next ? `Short name: ${[...next].join(' ')}. ${$('sum').textContent}` : ''; }, 900);
+
+    const landed = next !== name || play ? setKeys(next, play) : Promise.resolve();
+    name = next;
+    prompt('');
+    return landed;
+  }
+
+  /* ---- keys ---- */
+  // Keeps the keys whose letter stays, so typing only moves what changed.
+  function setKeys(next, all) {
+    const marks = [...ghost.querySelectorAll('b')], jobs = [];
+    while (keys.children.length > next.length) keys.lastChild.remove();
+    keys.style.setProperty('--count', next.length);
+    [...next].forEach((c, i) => {
+      let cap = keys.children[i];
+      if (cap && cap.dataset.key === c && !all) return;
+      if (!cap) {
+        cap = document.createElement('button');
+        cap.type = 'button'; cap.className = 'cap';
+        cap.innerHTML = '<span class="move"><img src="key.png" width="440" height="452" alt=""><em></em></span>';
+        keys.append(cap);
+      }
+      cap.dataset.key = c; cap.ariaLabel = c; cap.querySelector('em').textContent = c;
+      jobs.push([marks[i], cap, i]);
+    });
+    if (calm.matches) return Promise.resolve();
+    return Promise.all(jobs.map(([mark, cap], n) => fly(mark, cap, all ? n * 130 : 0)));
+  }
+
+  // A highlighted letter leaves the long command and lands on its key.
+  async function fly(mark, cap, delay) {
+    const ticket = cap.ticket = {};
+    if (!mark) return;
+    cap.classList.add('wait');
+    const home = hero.getBoundingClientRect(), a = mark.getBoundingClientRect(), b = cap.querySelector('em').getBoundingClientRect();
+    const chip = document.createElement('span');
+    chip.className = 'fly'; chip.textContent = mark.textContent; chip.style.fontSize = getComputedStyle(mark).fontSize;
+    hero.append(chip);
+    const x0 = Math.min(a.left, home.right - 40) - home.left, y0 = a.top - home.top;
+    const x1 = b.left + b.width / 2 - home.left - chip.offsetWidth / 2, y1 = b.top + b.height / 2 - home.top - chip.offsetHeight / 2;
+    try {
+      await chip.animate([
+        { transform: `translate(${x0}px, ${y0}px)`, easing: 'cubic-bezier(.3, 0, .6, 1)' },
+        { transform: `translate(${x0 + (x1 - x0) * .25}px, ${y0 - 34}px) rotate(-9deg) scale(1.15)`, offset: .3, easing: 'cubic-bezier(.5, 0, .9, .6)' },
+        { transform: `translate(${x1}px, ${y1}px) scale(1.5)` },
+      ], { duration: 520, delay, fill: 'both' }).finished;
+    } finally { chip.remove(); }
+    if (cap.ticket !== ticket) return; // The letter changed again on the way
+    cap.classList.remove('wait');
+    tap(cap);
+  }
+
+  async function tap(cap) { cap.classList.add('down'); await wait(110); cap.classList.remove('down'); }
+
+  // Hovering lifts a key, and the ones next to it a little.
+  function near(e) {
+    if (e.pointerType !== 'mouse' || calm.matches) return;
+    for (const cap of keys.children) {
+      const r = cap.getBoundingClientRect(), d = (e.clientX - (r.left + r.width / 2)) / r.width;
+      cap.style.setProperty('--near', Math.exp(-d * d * 1.3).toFixed(3));
+      cap.style.setProperty('--lean', (Math.max(-1, Math.min(1, d)) * Math.exp(-d * d * .5)).toFixed(3));
+    }
+  }
+  keys.addEventListener('pointermove', near);
+  keys.addEventListener('pointerleave', () => { for (const cap of keys.children) { cap.style.removeProperty('--near'); cap.style.removeProperty('--lean'); } });
+  for (const cap of document.querySelectorAll('.more .cap, .pair .cap')) {
+    cap.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse' || calm.matches) return;
+      const r = cap.getBoundingClientRect();
+      cap.style.setProperty('--near', 1); cap.style.setProperty('--lean', (((e.clientX - r.left) / r.width - .5) * 2).toFixed(2));
+    });
+    cap.addEventListener('pointerleave', () => { cap.style.removeProperty('--near'); cap.style.removeProperty('--lean'); });
+  }
+
+  // Every key sinks while it's held.
+  addEventListener('pointerdown', e => {
+    const cap = e.target.closest?.('.cap');
+    if (!cap || e.button) return;
+    cap.classList.add('down');
+    const up = () => { cap.classList.remove('down'); for (const t of ['pointerup', 'pointercancel']) removeEventListener(t, up); };
+    for (const t of ['pointerup', 'pointercancel']) addEventListener(t, up);
   });
 
-  const io = new IntersectionObserver(es => es.forEach((e, i) => {
-    if (!e.isIntersecting) return;
-    setTimeout(() => e.target.classList.add('in'), i * 90);
-    io.unobserve(e.target);
-  }), { threshold: 0.3 });
-  document.querySelectorAll('.row').forEach(r => io.observe(r));
-
-  // Each alias is hidden inside its command: the marked letters stay, the rest folds away.
-  const examples = [
-    { cmd: 'git log --oneline --graph', keep: [0, 4, 10, 20] },         // g l o g
-    { cmd: 'docker compose up --build', keep: [0, 7, 15, 16] },        // d c u p
-    { cmd: 'kubectl get pods --watch', keep: [0, 8, 12] },             // k g p
-  ];
-  const stage = document.getElementById('stage');
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  function build(ex) {
-    stage.innerHTML = '';
-    const chars = [...ex.cmd].map((c, i) => {
-      const s = document.createElement('span');
-      s.className = 'ch' + (ex.keep.includes(i) ? ' key' : '');
-      s.textContent = c === ' ' ? ' ' : c;
-      stage.append(s);
-      return s;
-    });
-    const dots = document.createElement('span');
-    dots.className = 'caret';
-    stage.append(dots);
-    return { chars, dots };
-  }
-
-  async function play(ex) {
-    const { chars, dots } = build(ex);
-    await sleep(30);
-    // 1. The whole command appears, letter by letter.
-    chars.forEach((c, i) => setTimeout(() => c.classList.add('in'), i * 22));
-    await sleep(chars.length * 22 + 700);
-    // 2. The letters of the alias light up.
-    chars.filter(c => c.classList.contains('key')).forEach((c, i) => setTimeout(() => c.classList.add('lit'), i * 120));
-    await sleep(900);
-    // 3. Everything else folds away and the alias closes up.
-    chars.filter(c => !c.classList.contains('key')).forEach((c, i) => setTimeout(() => c.classList.add('out'), i * 14));
-    await sleep(1100);
-    dots.classList.add('on');
-    await sleep(2400);
-    // 4. Out, before the next one.
-    dots.classList.remove('on');
-    chars.filter(c => c.classList.contains('key')).forEach((c, i) => setTimeout(() => c.classList.add('leave'), i * 60));
-    await sleep(700);
-  }
-
-  (async () => {
-    if (still) {
-      const { chars, dots } = build(examples[0]);
-      chars.forEach(c => c.classList.add('in', ...(c.classList.contains('key') ? ['lit'] : ['out'])));
-      dots.classList.add('on');
-      return;
+  function wobble(cap) {
+    if (calm.matches) return;
+    for (const [other, dir] of [[cap.previousElementSibling, -1], [cap.nextElementSibling, 1]]) {
+      other?.animate([{ transform: 'none' }, { transform: `translateX(${dir * 5}%) rotate(${dir * 5}deg)` }, { transform: `translateX(${dir * -2}%) rotate(${dir * -2}deg)` }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
     }
-    await sleep(250);
-    for (let i = 0; ; i = (i + 1) % examples.length) await play(examples[i]);
-  })();
+  }
+
+  function burst(cap, c) {
+    if (calm.matches) return;
+    const home = hero.getBoundingClientRect(), r = cap.getBoundingClientRect();
+    const x = r.left + r.width / 2 - home.left - 8, y = r.top + r.height * .2 - home.top;
+    for (let i = 0; i < 7; i++) {
+      const bit = document.createElement('span');
+      bit.className = 'pop'; bit.textContent = c; bit.ariaHidden = 'true';
+      hero.append(bit);
+      const dx = (i - 3) * 26 + Math.random() * 20 - 10, up = 60 + Math.random() * 70, spin = Math.random() * 240 - 120;
+      bit.animate([
+        { transform: `translate(${x}px, ${y}px) scale(.4)`, opacity: 1, easing: 'cubic-bezier(.1, .7, .4, 1)' },
+        { transform: `translate(${x + dx * .7}px, ${y - up}px) rotate(${spin * .6}deg)`, opacity: 1, offset: .45, easing: 'cubic-bezier(.6, 0, .9, .5)' },
+        { transform: `translate(${x + dx * 1.3}px, ${y + 50}px) rotate(${spin}deg) scale(.7)`, opacity: 0 },
+      ], { duration: 760 + Math.random() * 200, fill: 'both' }).finished.finally(() => bit.remove());
+    }
+  }
+
+  /* ---- terminal ---- */
+  const line = (html, n) => `<div class="print" style="--n:${n}">${html}</div>`;
+  function prompt(text) { typed = text; turn++; run.innerHTML = `<div><span class="d">$</span> <b>${esc(text)}</b><span class="caret"></span></div>`; }
+
+  function execute(text, reveal) {
+    if (!text) return;
+    const command = input.value.trim(), same = text === name;
+    const out = !same ? [`<span class="o">aka-demo: command not found: ${esc(text)}</span>`, `<span class="d">Try ${esc(name)}.</span>`]
+      : outputs[command] || [`<span class="d">runs</span> <span class="o">${esc(command)}</span>`];
+    run.innerHTML = `<div><span class="d">$</span> <b>${esc(text)}</b></div>` + out.map(line).join('');
+    typed = ''; turn++;
+    if (reveal) run.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
+    if (!same && !calm.matches) keys.animate([{ transform: 'none' }, { transform: 'translateX(-9px)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(-4px)' }, { transform: 'none' }], { duration: 320 });
+  }
+
+  // Types the short name for you, then runs it.
+  async function play(reveal) {
+    if (!name) return;
+    prompt('');
+    const mine = turn;
+    if (!calm.matches) {
+      for (let i = 0; i < name.length; i++) {
+        if (turn !== mine) return;
+        tap(keys.children[i]);
+        run.querySelector('b').textContent = name.slice(0, i + 1);
+        await wait(130);
+      }
+      if (turn !== mine) return;
+    }
+    execute(name, reveal);
+  }
+
+  keys.addEventListener('click', e => {
+    const cap = e.target.closest('.cap');
+    if (!cap) return;
+    const c = cap.dataset.key;
+    if (!e.detail) tap(cap); // Pressed with the keyboard
+    wobble(cap); burst(cap, c);
+    prompt(typed + c);
+    if (typed.length >= name.length) { const text = typed, mine = turn; setTimeout(() => { if (turn === mine) { execute(text, true); } }, 220); }
+  });
+
+  input.addEventListener('input', () => update());
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) play(true); });
+  for (const e of ['scroll', 'keyup', 'click', 'select']) input.addEventListener(e, () => (ghost.scrollLeft = input.scrollLeft));
+
+  async function show(command) {
+    input.value = command; input.scrollLeft = 0;
+    const landed = update({ play: true }), mine = turn;
+    await landed;
+    await wait(calm.matches ? 0 : 250);
+    if (turn === mine) play();
+  }
+  document.querySelector('.examples').addEventListener('click', e => { if (e.target.matches('button')) show(e.target.textContent); });
+
+  /* ---- keys down the page: press one to replay what's next to it ---- */
+  function replay(id) {
+    [...$(id).children].forEach((row, n) => { row.classList.remove('print'); void row.offsetWidth; row.style.setProperty('--n', n); row.classList.add('print'); });
+  }
+  const seen = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) if (isIntersecting) { seen.unobserve(target); if (!calm.matches) { setTimeout(() => tap(target), 200); replay(target.dataset.play); } }
+  }, { rootMargin: '0px 0px -18% 0px' });
+  for (const cap of document.querySelectorAll('[data-play]')) {
+    seen.observe(cap);
+    cap.addEventListener('click', e => { if (!e.detail) tap(cap); replay(cap.dataset.play); });
+  }
+
+  /* ---- install: the visitor's own system goes first ---- */
+  const os = /Windows/.test(navigator.userAgent) ? 'win' : /Linux|X11/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? 'linux' : 'mac';
+  for (const li of document.querySelectorAll('.ways li')) {
+    li.hidden = li.dataset.os === os;
+    if (li.hidden) $('best').textContent = li.querySelector('code').textContent;
+  }
+
+  document.addEventListener('click', async e => {
+    const button = e.target.closest('.copy');
+    if (!button) return;
+    const code = $(button.dataset.for);
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      button.textContent = 'Copied';
+    } catch {
+      getSelection().selectAllChildren(code); // Not allowed to copy, so leave it selected
+      button.textContent = 'Selected';
+    }
+    setTimeout(() => (button.textContent = 'Copy'), 1500);
+  });
+
+  // Wait for the fonts, so the letters take off from the right place.
+  update();
+  Promise.race([document.fonts.ready, wait(1500)]).then(() => { if (input.value === input.defaultValue && turn === 1) show(input.value); });
 </script>
 </body>
 </html>
