@@ -4,7 +4,7 @@ use anyhow::{Context, Result, anyhow, bail};
 
 use crate::cli::AddArgs;
 use crate::context::Ctx;
-use crate::model::{Alias, AliasFile, Shell, State, now};
+use crate::model::{AgentMode, Alias, AliasFile, Shell, State, now};
 use crate::prompt::{self, Resolution};
 use crate::{safety, setup, store, ui};
 
@@ -41,6 +41,7 @@ pub fn add(ctx: &Ctx, mut args: AddArgs) -> Result<()> {
     alias.os = dedup(opts.os);
     alias.locked = opts.lock;
     alias.confirm = opts.confirm;
+    alias.agents = opts.agents;
 
     let mut saved_as = args.name.clone();
     let mut verb = "Added";
@@ -87,6 +88,7 @@ pub fn add(ctx: &Ctx, mut args: AddArgs) -> Result<()> {
     if changed {
         ui::ok(format!("{verb} {} → {}", ui::code(&saved_as), command));
         syntax_hint(&alias, &saved_as);
+        agent_hint(&alias, &saved_as);
         if let Some(count) = misplaced {
             let split = args.command.len() - count;
             let options = join_command(&args.command[split..]);
@@ -103,6 +105,19 @@ pub fn add(ctx: &Ctx, mut args: AddArgs) -> Result<()> {
         setup_hint(ctx);
     }
     Ok(())
+}
+
+/// Says so when AI agents will get something else than this alias.
+fn agent_hint(alias: &Alias, name: &str) {
+    if alias.agents.is_none()
+        && !alias.confirm
+        && !safety::is_wrapper(name, &alias.command)
+        && alias.for_agents(name, safety::is_real_command) == AgentMode::Original
+    {
+        ui::hint(format!(
+            "AI agents that copy your shell still get the real {name}. To change that: aka agent mode allow {name}"
+        ));
+    }
 }
 
 /// Points out shells the command probably won't work in, with a fix.
@@ -173,6 +188,7 @@ fn merge(old: &Alias, new: &Alias) -> Alias {
         },
         locked: old.locked || new.locked,
         confirm: old.confirm || new.confirm,
+        agents: new.agents.or(old.agents),
         created_at: old.created_at.clone(),
     }
 }
@@ -205,6 +221,18 @@ pub fn check_safety(
             ui::code(format!("command {name}"))
         ));
         if !prompt::confirm(ctx, "Use this name anyway?", false)? {
+            return Err(prompt::cancelled());
+        }
+    }
+    if check_danger && safety::holds_secret(&alias.command) {
+        ui::warn(format!(
+            "{} looks like it has a password or token in it. It would be stored as plain text.",
+            ui::code(name)
+        ));
+        ui::hint(
+            "Tip: put the secret in a variable or a password manager and use `$NAME` or `$(...)`.",
+        );
+        if !prompt::confirm(ctx, "Save it anyway?", false)? {
             return Err(prompt::cancelled());
         }
     }
@@ -629,7 +657,7 @@ fn distance(a: &str, b: &str) -> usize {
 }
 
 /// `aka add x echo "a b"` arrives as ["echo", "a b"]; put quotes back where the shell removed them.
-fn join_command(parts: &[String]) -> String {
+pub fn join_command(parts: &[String]) -> String {
     if parts.len() == 1 {
         return parts[0].clone();
     }

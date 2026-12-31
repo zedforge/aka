@@ -86,3 +86,17 @@ pub fn print(line: impl AsRef<str>) {
         panic!("couldn't write to stdout: {e}");
     }
 }
+
+/// Makes control characters visible, for text aka didn't write itself. An
+/// escape sequence could otherwise hide part of a command on screen.
+pub fn visible(s: impl AsRef<str>) -> String {
+    s.as_ref()
+        .chars()
+        .map(|c| {
+            // Direction marks can reorder what you see.
+            let hidden = c.is_control()
+                || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
+            if hidden { c.escape_unicode().to_string() } else { c.to_string() }
+        })
+        .collect()
+}

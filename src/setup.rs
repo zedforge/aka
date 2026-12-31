@@ -9,7 +9,7 @@ use crate::config::{self, Compinit};
 use crate::context::Ctx;
 use crate::model::{Os, Shell};
 use crate::paths::Paths;
-use crate::{prompt, shells, store, ui};
+use crate::{audit, prompt, shells, store, ui};
 
 pub const START: &str = "# >>> aka >>>";
 pub const END: &str = "# <<< aka <<<";
@@ -317,7 +317,7 @@ pub fn refresh_zsh_block(ctx: &Ctx) -> Result<()> {
         let new = insert_hook(&old, &block_with(Shell::Zsh, &ctx.paths, Some(mode)));
         if new != old {
             store::backup_profile(&ctx.paths, &profile)?;
-            write_profile(&profile, &new)?;
+            write_profile(&ctx.paths, &profile, &new)?;
             ui::ok(format!(
                 "Updated the aka block in {}",
                 ctx.paths.pretty(&profile)
@@ -433,8 +433,10 @@ pub fn any_hook_installed(paths: &Paths) -> bool {
 
 /// Writes a profile. `write_atomic` follows symlinks, so dotfile managers
 /// (stow, chezmoi, yadm) keep their link instead of getting a plain file.
-pub fn write_profile(path: &Path, text: &str) -> Result<()> {
-    store::write_atomic(path, text)
+pub fn write_profile(paths: &Paths, path: &Path, text: &str) -> Result<()> {
+    let old = fs::read_to_string(path).unwrap_or_default();
+    store::write_atomic(path, text)?;
+    audit::note_own_change(paths, path, &old, text)
 }
 
 pub fn setup(ctx: &Ctx, shells: Vec<Shell>, no_completion: bool) -> Result<()> {
@@ -513,7 +515,7 @@ pub fn setup(ctx: &Ctx, shells: Vec<Shell>, no_completion: bool) -> Result<()> {
         if !old.is_empty() {
             store::backup_profile(&ctx.paths, profile)?;
         }
-        write_profile(profile, new)
+        write_profile(&ctx.paths, profile, new)
             .with_context(|| format!("couldn't update {}", profile.display()))?;
         ui::ok(format!(
             "{shell}: hooked into {}",
@@ -566,8 +568,9 @@ pub fn uninstall(ctx: &Ctx, shells: Vec<Shell>, purge: bool) -> Result<()> {
             // created) is removed rather than left behind empty.
             if new.trim().is_empty() && !is_symlink(&profile) {
                 store::remove_if_exists(&profile)?;
+                audit::note_own_change(&ctx.paths, &profile, &old, "")?;
             } else {
-                write_profile(&profile, &new)?;
+                write_profile(&ctx.paths, &profile, &new)?;
             }
             ui::ok(format!(
                 "Removed the hook from {}",

@@ -178,12 +178,14 @@ pub struct Options {
 /// Ranks commands by how much typing an alias would save.
 pub fn suggest(history: &[String], state: &State, opts: &Options) -> Vec<Suggestion> {
     let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut whole: HashMap<String, usize> = HashMap::new();
     for raw in history {
         let cmd = raw.split_whitespace().collect::<Vec<_>>().join(" ");
         if !worth_considering(&cmd, raw, state) {
             continue;
         }
         *counts.entry(cmd.clone()).or_default() += 1;
+        *whole.entry(cmd.clone()).or_default() += 1;
         // `git commit -m "..."` differs every time, but `git commit -m` repeats.
         let words: Vec<&str> = cmd.split(' ').collect();
         for n in 2..=3.min(words.len().saturating_sub(1)) {
@@ -196,6 +198,16 @@ pub fn suggest(history: &[String], state: &State, opts: &Options) -> Vec<Suggest
             }
             *counts.entry(prefix.join(" ")).or_default() += 1;
         }
+    }
+
+    for (template, count, members) in templates(&whole, opts.min_count) {
+        // The pattern covers these, unless one of them is used a lot by itself.
+        for (member, uses) in members {
+            if uses * 2 < count {
+                counts.remove(&member);
+            }
+        }
+        counts.insert(template, count);
     }
 
     let already: Vec<&str> = state
@@ -226,9 +238,10 @@ pub fn suggest(history: &[String], state: &State, opts: &Options) -> Vec<Suggest
         // Skip near-duplicates: a prefix used about as often as a longer
         // command it starts (or the other way round) adds nothing new.
         let overlaps = picked.iter().any(|(other, other_count)| {
-            let related =
-                other.starts_with(&format!("{cmd} ")) || cmd.starts_with(&format!("{other} "));
-            related && count.abs_diff(*other_count) * 4 <= count.max(*other_count)
+            let related = same_start(&cmd, other);
+            // `kubectl logs api` is one case of a pattern that's already listed
+            let covered = other.split(' ').any(|w| w == HOLE) && count * 2 < *other_count;
+            related && (covered || count.abs_diff(*other_count) * 4 <= count.max(*other_count))
         });
         if !overlaps {
             picked.push((cmd, count));
@@ -250,6 +263,57 @@ pub fn suggest(history: &[String], state: &State, opts: &Options) -> Vec<Suggest
                 name,
             }
         })
+        .collect()
+}
+
+/// Stands for the word that changes, in a suggestion like `kubectl logs "$1" -n prod`.
+const HOLE: &str = "\"$1\"";
+
+/// Whether the shorter command starts the longer one, with a hole matching any word.
+fn same_start(a: &str, b: &str) -> bool {
+    a.split(' ')
+        .zip(b.split(' '))
+        .all(|(x, y)| x == y || x == HOLE || y == HOLE)
+}
+
+/// Commands that differ in a single word: `kubectl logs api -n prod` and
+/// `kubectl logs web -n prod`. Returns the pattern, its uses, and what it covers.
+/// A word that changes at the very end needs no pattern, since arguments are
+/// added there anyway.
+#[allow(clippy::type_complexity)]
+fn templates(
+    commands: &HashMap<String, usize>,
+    min_count: usize,
+) -> Vec<(String, usize, Vec<(String, usize)>)> {
+    let mut groups: HashMap<String, Vec<(String, usize)>> = HashMap::new();
+    for (command, uses) in commands {
+        if command.contains(['"', '\'', '`', '$', '|', ';', '&', '<', '>', '(', '*', '\\']) {
+            continue;
+        }
+        let words: Vec<&str> = command.split(' ').collect();
+        if !(4..=10).contains(&words.len()) {
+            continue;
+        }
+        // The first two words say what it does, so they stay.
+        for i in 2..words.len() - 1 {
+            if words[i].starts_with('-') {
+                continue;
+            }
+            let mut pattern = words.clone();
+            pattern[i] = HOLE;
+            groups
+                .entry(pattern.join(" "))
+                .or_default()
+                .push((command.clone(), *uses));
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(pattern, members)| {
+            let count = members.iter().map(|(_, n)| n).sum::<usize>();
+            (pattern, count, members)
+        })
+        .filter(|(_, count, members)| members.len() >= 3 && *count >= min_count)
         .collect()
 }
 
@@ -282,7 +346,8 @@ fn looks_secret(cmd: &str) -> bool {
         "private_key",
         "--pass",
     ];
-    WORDS.iter().any(|w| lower.contains(w))
+    safety::holds_secret(cmd)
+        || WORDS.iter().any(|w| lower.contains(w))
         // long random-looking strings are usually keys
         || cmd.split(|c: char| c.is_whitespace() || c == '=' || c == '"' || c == '\'').any(|w| {
             w.len() >= 32 && w.chars().all(|c| c.is_ascii_alphanumeric() || "+/_-".contains(c))
@@ -296,6 +361,7 @@ fn looks_secret(cmd: &str) -> bool {
 pub fn pick_name(command: &str, taken: &[String], hides_program: impl Fn(&str) -> bool) -> String {
     let base: String = command
         .split_whitespace()
+        .filter(|w| *w != HOLE)
         .filter_map(|w| {
             w.trim_start_matches('-')
                 .chars()
@@ -393,6 +459,25 @@ mod tests {
             1,
             "the shorter `git commit` prefix is a near-duplicate: {got:?}"
         );
+    }
+
+    #[test]
+    fn finds_the_word_that_changes() {
+        let mut history = lines(&[
+            ("kubectl logs api -n prod", 3),
+            ("kubectl logs web -n prod", 2),
+            ("kubectl logs worker -n prod", 2),
+        ]);
+        let got = suggest(&history, &State::default(), &opts());
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].command, "kubectl logs \"$1\" -n prod");
+        assert_eq!(got[0].count, 7);
+        assert_eq!(got[0].name, "klnp");
+
+        // Two values could be a coincidence.
+        history.truncate(5);
+        let got = suggest(&history, &State::default(), &opts());
+        assert!(got.iter().all(|s| !s.command.contains('$')), "{got:?}");
     }
 
     #[test]

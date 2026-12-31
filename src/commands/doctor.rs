@@ -7,7 +7,7 @@ use owo_colors::OwoColorize;
 
 use crate::context::Ctx;
 use crate::model::{Os, Shell};
-use crate::{safety, setup, shells, store, ui};
+use crate::{audit, safety, setup, shells, store, ui};
 
 #[derive(Default)]
 struct Report {
@@ -145,9 +145,24 @@ pub fn run(ctx: &Ctx) -> Result<()> {
         r.fail("no shell loads your aliases yet. Run `aka setup`");
     }
 
+    for change in audit::summary(paths) {
+        r.warn(change);
+    }
+
     // The aliases themselves
     let os = Os::current();
     for (name, alias) in &state.aliases.aliases {
+        if let Some((shell, why)) = Shell::ALL
+            .into_iter()
+            .filter(|s| alias.applies_to(*s, os))
+            .find_map(|s| safety::unloadable(name, &alias.command, s).map(|why| (s, why)))
+        {
+            r.fail(format!(
+                "{}: left out of {shell}, {why}. Fix it with `aka edit`",
+                ui::visible(name)
+            ));
+            continue;
+        }
         if let Some(cycle) = safety::find_loop(&state, name, &alias.command) {
             r.fail(format!(
                 "{name}: aliases call each other in a loop ({})",
@@ -166,6 +181,11 @@ pub fn run(ctx: &Ctx) -> Result<()> {
             && !safety::is_wrapper(name, &alias.command)
         {
             r.info(format!("{name}: hides {shadow}"));
+        }
+        if safety::holds_secret(&alias.command) {
+            r.warn(format!(
+                "{name}: looks like it has a password or token in it, stored as plain text"
+            ));
         }
         let danger = safety::danger(&alias.command);
         if !danger.is_empty() && !alias.confirm {

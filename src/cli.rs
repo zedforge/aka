@@ -3,7 +3,8 @@ use std::path::PathBuf;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use clap_complete::engine::{ArgValueCandidates, CompletionCandidate};
 
-use crate::model::{Os, Shell};
+use crate::agent::Agent;
+use crate::model::{AgentMode, Os, Shell};
 use crate::paths::Paths;
 use crate::store;
 
@@ -143,6 +144,9 @@ pub enum Command {
         /// Only commands used at least this many times
         #[arg(long, default_value_t = 3)]
         min_count: usize,
+        /// Also learn from commands AI agents ran (reads Claude Code and Codex sessions locally)
+        #[arg(long)]
+        agents: bool,
     },
 
     /// Protect aliases from being replaced, renamed or removed
@@ -193,6 +197,44 @@ pub enum Command {
     /// Bring in aliases that are already defined in your shell profiles
     Import(ImportArgs),
 
+    /// Control what AI coding agents get from your aliases
+    Agent {
+        #[command(subcommand)]
+        action: Option<AgentAction>,
+    },
+
+    /// Aliases for the project you're in, kept in its .aka.toml
+    Project {
+        #[command(subcommand)]
+        action: Option<ProjectAction>,
+    },
+
+    /// Review a project's aliases and let them load
+    Trust { path: Option<PathBuf> },
+
+    /// Stop loading a project's aliases
+    Untrust { path: Option<PathBuf> },
+
+    /// Share your aliases between machines through your own git repository
+    Sync {
+        #[command(subcommand)]
+        action: Option<SyncAction>,
+    },
+
+    /// Notice when something changes your shell profiles
+    Audit {
+        /// Approve the profiles as they are now, without asking
+        #[arg(long)]
+        approve: bool,
+        /// Stop watching
+        #[arg(long, conflicts_with = "approve")]
+        off: bool,
+    },
+
+    /// Reload aliases.toml after it was edited by hand (the init files call this)
+    #[command(hide = true)]
+    Refresh,
+
     /// Check that everything is set up and healthy
     Doctor,
 
@@ -201,6 +243,94 @@ pub enum Command {
         #[command(subcommand)]
         action: Option<ConfigAction>,
     },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ProjectAction {
+    /// Add an alias to this project, e.g. `aka project add t cargo test`
+    Add {
+        /// A short note about it
+        #[arg(short, long)]
+        description: Option<String>,
+        name: String,
+        #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true, num_args = 1..)]
+        command: Vec<String>,
+    },
+    /// Remove an alias from this project
+    Rm { name: String },
+    /// What the shell hook runs when you enter a project
+    #[command(hide = true)]
+    Env {
+        shell: Shell,
+        file: PathBuf,
+        #[arg(long)]
+        quiet: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SyncAction {
+    /// Choose the repository, e.g. `aka sync setup git@github.com:you/aliases.git`
+    Setup { url: String },
+    /// Forget the repository
+    Off,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AgentAction {
+    /// Choose what agents get when they use an alias
+    Mode {
+        mode: ModeChoice,
+        #[arg(required = true, add = alias_names())]
+        names: Vec<String>,
+    },
+    /// Teach agents your shortcuts with a skill (prints it unless you add --install)
+    Skill {
+        /// Write it to ~/.claude/skills and ~/.agents/skills and keep it up to date
+        #[arg(long)]
+        install: bool,
+        /// Take it away again
+        #[arg(long, conflicts_with = "install")]
+        remove: bool,
+    },
+    /// Check commands before Claude Code or Codex runs them
+    Guard {
+        /// Add the hook
+        #[arg(long)]
+        install: bool,
+        /// Take it away again
+        #[arg(long, conflicts_with = "install")]
+        remove: bool,
+        /// Only this agent (default: every one that's installed)
+        #[arg(long = "for")]
+        agent: Option<Agent>,
+    },
+    /// The hook itself: reads a command as JSON and answers
+    #[command(hide = true)]
+    Hook { agent: Agent },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ModeChoice {
+    /// Let aka decide: the real command if there is one, otherwise the alias
+    Auto,
+    /// The alias, same as you
+    Allow,
+    /// The real command the alias is named after
+    Original,
+    /// A refusal that tells the agent to ask you
+    Block,
+}
+
+impl ModeChoice {
+    pub fn mode(self) -> Option<AgentMode> {
+        match self {
+            ModeChoice::Auto => None,
+            ModeChoice::Allow => Some(AgentMode::Allow),
+            ModeChoice::Original => Some(AgentMode::Original),
+            ModeChoice::Block => Some(AgentMode::Block),
+        }
+    }
 }
 
 #[derive(Debug, Subcommand)]
@@ -272,6 +402,10 @@ pub struct AddOpts {
     /// Ask "run this?" every time it's used
     #[arg(long)]
     pub confirm: bool,
+
+    /// What AI agents get when they use it
+    #[arg(long, value_enum)]
+    pub agents: Option<AgentMode>,
 }
 
 /// Options that can follow a quoted command: `aka add gs "git status" -d note`.
@@ -304,6 +438,7 @@ impl AddArgs {
         o.os.extend(t.os);
         o.lock |= t.lock;
         o.confirm |= t.confirm;
+        o.agents = t.agents.or(o.agents);
         Ok(Some(trailing.global))
     }
 
@@ -332,6 +467,7 @@ impl AddArgs {
                     "--os",
                     "--lock",
                     "--confirm",
+                    "--agents",
                 ]
                 .iter()
                 .any(|f| t == f || t.starts_with(&format!("{f}=")))

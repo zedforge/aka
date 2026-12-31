@@ -44,6 +44,17 @@ impl Paths {
         self.root.join("config.toml")
     }
 
+    /// aliases.toml as aka's last change left it. A difference means it was
+    /// edited by hand or synced since.
+    pub fn last_change_file(&self) -> PathBuf {
+        self.root.join(".last-change.toml")
+    }
+
+    /// aliases.toml as it was when the init files were generated.
+    pub fn loaded_file(&self) -> PathBuf {
+        self.root.join(".loaded.toml")
+    }
+
     pub fn trash_file(&self) -> PathBuf {
         self.root.join("trash.toml")
     }
@@ -58,6 +69,25 @@ impl Paths {
 
     pub fn profile_backups_dir(&self) -> PathBuf {
         self.backups_dir().join("profiles")
+    }
+
+    /// Copies of the shell profiles approved with `aka audit`.
+    pub fn approved_dir(&self) -> PathBuf {
+        self.root.join("approved")
+    }
+
+    /// Projects whose `.aka.toml` may load.
+    pub fn trust_file(&self) -> PathBuf {
+        self.root.join("trust.toml")
+    }
+
+    pub fn sync_dir(&self) -> PathBuf {
+        self.root.join("sync")
+    }
+
+    /// The aliases as of the last sync, to tell who changed what.
+    pub fn sync_base_file(&self) -> PathBuf {
+        self.root.join(".sync-base.toml")
     }
 
     pub fn lock_file(&self) -> PathBuf {

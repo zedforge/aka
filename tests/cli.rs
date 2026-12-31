@@ -40,6 +40,8 @@ impl Env {
             .env_remove("HISTFILE")
             .env_remove("APPDATA")
             .env_remove("ZDOTDIR")
+            .env_remove("CLAUDE_CONFIG_DIR")
+            .env_remove("CODEX_HOME")
             .env_remove("VISUAL")
             .env_remove("EDITOR");
         cmd
@@ -443,6 +445,17 @@ fn has(shell: &str) -> bool {
 
 /// Runs a script in `shell` with aka on PATH and the test's HOME.
 fn in_shell(env: &Env, shell: &str, args: &[&str], script: &str) -> String {
+    // The tests may themselves be run by an agent, so say who's asking.
+    in_shell_as(env, shell, args, script, &[("AKA_AGENT", "0")])
+}
+
+fn in_shell_as(
+    env: &Env,
+    shell: &str,
+    args: &[&str],
+    script: &str,
+    vars: &[(&str, &str)],
+) -> String {
     let path = std::env::join_paths(std::iter::once(bin_dir()).chain(std::env::split_paths(
         &std::env::var_os("PATH").unwrap_or_default(),
     )))
@@ -457,10 +470,27 @@ fn in_shell(env: &Env, shell: &str, args: &[&str], script: &str) -> String {
         .env("BASH_SILENCE_DEPRECATION_WARNING", "1")
         .env_remove("ZDOTDIR")
         .env_remove("XDG_CONFIG_HOME")
+        .env_remove("AKA_AGENT")
+        .envs(AGENT_VARS.iter().map(|v| (*v, "")))
+        .envs(vars.iter().copied())
         .output()
         .unwrap();
     String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr)
 }
+
+const AGENT_VARS: &[&str] = &[
+    "CLAUDECODE",
+    "AI_AGENT",
+    "CODEX_THREAD_ID",
+    "CODEX_CI",
+    "CODEX_SANDBOX",
+    "CURSOR_AGENT",
+    "GEMINI_CLI",
+    "OPENCODE",
+    "CLINE_ACTIVE",
+    "GROK_AGENT",
+    "HERMES_AGENT",
+];
 
 fn prepared() -> Env {
     let env = Env::new();
@@ -1021,4 +1051,583 @@ fn suggest_proposes_aliases_from_history() {
         .assert()
         .success()
         .stdout(predicate::str::contains("docker compose").not());
+}
+
+// ------------------------------------------------------------ hand edits
+
+fn append(path: &Path, text: &str) {
+    let old = fs::read_to_string(path).unwrap_or_default();
+    fs::write(path, old + text).unwrap();
+}
+
+#[test]
+fn undo_keeps_hand_edits() {
+    let env = Env::new();
+    let file = env.root().join("aliases.toml");
+    env.run(&["add", "one", "echo 1"]).success();
+    env.run(&["add", "two", "echo 2"]).success();
+    append(&file, "\n[aliases.mine]\ncommand = \"echo mine\"\n");
+    env.run(&["undo"])
+        .success()
+        .stderr(predicate::str::contains("Kept the edits"));
+    assert_eq!(env.plain_list(), "mine\techo mine\none\techo 1\n");
+    env.run(&["undo"]).success();
+    assert_eq!(env.plain_list(), "mine\techo mine\n");
+
+    // With a change on top, the hand edit is a step of its own.
+    env.run(&["add", "three", "echo 3"]).success();
+    env.run(&["undo"]).success();
+    assert_eq!(env.plain_list(), "mine\techo mine\n");
+    env.run(&["undo"])
+        .success()
+        .stderr(predicate::str::contains("by hand"));
+    assert_eq!(env.plain_list(), "");
+}
+
+#[test]
+fn undo_saves_a_file_it_cannot_read() {
+    let env = Env::new();
+    env.run(&["add", "one", "echo 1"]).success();
+    env.run(&["add", "two", "echo 2"]).success();
+    append(&env.root().join("aliases.toml"), "[[[ my notes");
+    env.run(&["undo"]).success();
+    assert_eq!(env.plain_list(), "one\techo 1\n");
+    let copy = fs::read_to_string(env.root().join("aliases.before-undo.toml")).unwrap();
+    assert!(copy.contains("my notes"));
+}
+
+#[test]
+fn hand_edits_load_without_an_aka_command() {
+    for shell in ["bash", "zsh"] {
+        if !has(shell) {
+            continue;
+        }
+        let env = Env::new();
+        env.run(&["add", "one", "echo 1"]).success();
+        let file = env.root().join("aliases.toml");
+        append(&file, "\n[aliases.mine]\ncommand = \"echo loaded-mine\"\n");
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        fs::File::options()
+            .append(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
+        // The timestamp stays in the future, which must not loop either.
+        let script = format!("source '{}'\neval mine", init(&env, shell));
+        let out = in_shell(&env, shell, &["-i", "-c"], &script);
+        assert!(out.contains("loaded-mine"), "{shell}: {out}");
+    }
+}
+
+#[test]
+fn one_broken_alias_does_not_stop_the_rest() {
+    let env = Env::new();
+    env.run(&["add", "x1", "echo \"$1"])
+        .failure()
+        .stderr(predicate::str::contains("never closed"));
+    env.run(&["add", "good", "echo fine-here"]).success();
+    // Balanced, but not something a shell can parse.
+    env.run(&["add", "odd", "if true; echo $1"]).success();
+    append(
+        &env.root().join("aliases.toml"),
+        "\n[aliases.bad]\ncommand = 'echo \"$1'\n\n[aliases.\"x; echo INJECTED\"]\ncommand = \"ls\"\n",
+    );
+    env.run(&["doctor"])
+        .failure()
+        .stdout(predicate::str::contains("bad: left out of"));
+    for shell in ["bash", "zsh"] {
+        if !has(shell) {
+            continue;
+        }
+        let script = format!("source '{}'\neval good\ntype aka", init(&env, shell));
+        let out = in_shell(&env, shell, &["-i", "-c"], &script);
+        assert!(out.contains("fine-here"), "{shell}: {out}");
+        assert!(out.contains("function"), "{shell}: {out}");
+        assert!(!out.contains("INJECTED"), "{shell}: {out}");
+    }
+}
+
+#[test]
+fn secrets_need_a_yes() {
+    let env = Env::new();
+    env.run(&[
+        "add",
+        "api",
+        "curl -H 'Authorization: Bearer abc123def' x.test",
+    ])
+    .code(2)
+    .stderr(predicate::str::contains("password or token"));
+    assert_eq!(env.plain_list(), "");
+}
+
+// ------------------------------------------------------------ agents
+
+#[test]
+fn agents_get_the_real_command() {
+    for shell in ["bash", "zsh"] {
+        if !has(shell) {
+            continue;
+        }
+        let env = Env::new();
+        env.run(&["add", "-f", "ls", "echo fancy"]).success();
+        env.run(&["add", "-f", "cd", "echo jumped"]).success();
+        env.run(&["add", "-f", "--agents", "allow", "cat", "echo shared"])
+            .success();
+        env.run(&["add", "--agents", "block", "ship", "echo shipped"])
+            .success();
+        env.run(&["add", "--confirm", "wipe", "echo wiped"])
+            .success();
+        env.run(&["add", "hello", "echo plain-hello"]).success();
+        fs::create_dir_all(env.home().join("dir/inner-file")).unwrap();
+        let dir = env.home().join("dir").display().to_string();
+        let script = format!(
+            "source '{}'\neval \"cd '{dir}'\"\neval ls\npwd\neval cat\neval ship; echo code=$?\necho y | wipe\neval hello",
+            init(&env, shell)
+        );
+        let run = |vars: &[(&str, &str)]| in_shell_as(&env, shell, &["-i", "-c"], &script, vars);
+
+        let agent = run(&[("CLAUDECODE", "1")]);
+        assert!(agent.contains("inner-file"), "{shell}: {agent}");
+        assert!(
+            !agent.contains("fancy") && !agent.contains("jumped"),
+            "{shell}: {agent}"
+        );
+        assert!(agent.contains("shared"), "{shell}: {agent}");
+        assert!(agent.contains("code=126"), "{shell}: {agent}");
+        assert!(agent.contains("Ask the user"), "{shell}: {agent}");
+        assert!(
+            !agent.contains("wiped\n"),
+            "yes must not help: {shell}: {agent}"
+        );
+        assert!(agent.contains("plain-hello"), "{shell}: {agent}");
+
+        for person in [run(&[]), run(&[("CLAUDECODE", "1"), ("AKA_AGENT", "0")])] {
+            for text in ["fancy", "jumped", "shared", "shipped", "wiped"] {
+                assert!(person.contains(text), "{shell} {text}: {person}");
+            }
+        }
+    }
+}
+
+/// Agents copy aliases and functions out of an ordinary shell, then replay the
+/// copy in shells that do carry their variables.
+#[test]
+fn copied_shells_still_notice_agents() {
+    if !has("zsh") {
+        return;
+    }
+    let env = Env::new();
+    env.run(&["add", "-f", "ls", "echo fancy"]).success();
+    let copy = env.home().join("copy.sh");
+    let script = format!(
+        "source '{}'; {{ echo 'unalias -a'; typeset -f; alias -L }} > '{}'",
+        init(&env, "zsh"),
+        copy.display()
+    );
+    in_shell_as(&env, "zsh", &["-i", "-c"], &script, &[]);
+    let replay = format!(
+        "source '{}'; cd '{}'; eval ls",
+        copy.display(),
+        env.home().display()
+    );
+    let out = in_shell_as(&env, "zsh", &["-c"], &replay, &[("CLAUDECODE", "1")]);
+    assert!(out.contains("copy.sh") && !out.contains("fancy"), "{out}");
+    let out = in_shell_as(&env, "zsh", &["-c"], &replay, &[]);
+    assert!(out.contains("fancy"), "{out}");
+}
+
+#[test]
+fn guard_and_skill_come_and_go() {
+    let env = Env::new();
+    env.run(&["add", "t", "cargo test"]).success();
+    let settings = env.home().join(".claude/settings.json");
+    fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    let original = "{\n  \"zebra\": 1,\n  \"apple\": 2\n}\n";
+    fs::write(&settings, original).unwrap();
+
+    env.run(&["agent", "guard", "--install", "-y"]).success();
+    let text = fs::read_to_string(&settings).unwrap();
+    assert!(text.contains("agent hook claude"), "{text}");
+    assert!(
+        text.find("zebra") < text.find("apple"),
+        "order kept: {text}"
+    );
+    assert!(!env.home().join(".codex").exists(), "Codex isn't installed");
+    env.aka()
+        .args(["agent", "hook", "claude"])
+        .write_stdin(r#"{"tool_name":"Bash","tool_input":{"command":"git push -f"}}"#)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(r#""permissionDecision":"ask""#));
+    env.run(&["agent", "guard", "--remove"]).success();
+    assert_eq!(fs::read_to_string(&settings).unwrap(), original);
+
+    fs::write(&settings, "{ // comment").unwrap();
+    env.run(&["agent", "guard", "--install", "-y"])
+        .failure()
+        .stderr(predicate::str::contains("left it alone"));
+    assert_eq!(fs::read_to_string(&settings).unwrap(), "{ // comment");
+
+    let skill = env.home().join(".agents/skills/aka-shortcuts/SKILL.md");
+    env.run(&["agent", "skill"]).success();
+    assert!(!skill.exists(), "only --install writes it");
+    env.run(&["agent", "skill", "--install"]).success();
+    env.run(&["add", "b", "cargo build"]).success();
+    let text = fs::read_to_string(&skill).unwrap();
+    assert!(
+        text.contains("cargo test") && text.contains("cargo build"),
+        "{text}"
+    );
+    env.run(&["agent", "skill", "--remove"]).success();
+    assert!(!skill.parent().unwrap().exists());
+}
+
+#[test]
+fn agent_mode_changes_are_undoable() {
+    let env = Env::new();
+    env.run(&["add", "t", "cargo test"]).success();
+    env.run(&["agent", "mode", "block", "t"]).success();
+    env.run(&["show", "t"])
+        .stdout(predicate::str::contains("agents       refused"));
+    env.run(&["agent"])
+        .stdout(predicate::str::contains("t  refused"));
+    env.run(&["undo"]).success();
+    env.run(&["show", "t"])
+        .stdout(predicate::str::contains("agents       same as you"));
+}
+
+#[test]
+fn suggest_reads_agent_sessions_only_when_asked() {
+    let env = Env::new();
+    let dir = env.home().join(".claude/projects/p");
+    fs::create_dir_all(&dir).unwrap();
+    let mut lines = String::new();
+    for i in 0..5 {
+        let line = format!(
+            r#"{{"message":{{"content":[{{"type":"tool_use","id":"t{i}","name":"Bash","input":{{"command":"cd /x && cargo nextest run --all 2>&1 | tail"}}}}]}}}}"#
+        );
+        // saved twice, counted once
+        lines.push_str(&format!("{line}\n{line}\n"));
+    }
+    fs::write(dir.join("s.jsonl"), lines).unwrap();
+    env.run(&["suggest"])
+        .stdout(predicate::str::contains("nextest").not());
+    env.run(&["suggest", "--agents"])
+        .success()
+        .stdout(predicate::str::is_match("5 +cargo nextest run").unwrap());
+}
+
+#[cfg(unix)]
+#[test]
+fn audit_notices_profile_changes() {
+    let env = Env::new();
+    let zshrc = env.home().join(".zshrc");
+    fs::write(&zshrc, "export A=1\n").unwrap();
+    env.run(&["doctor"])
+        .stdout(predicate::str::contains("approved").not());
+    env.run(&["audit"]).code(2);
+    env.run(&["audit", "--approve"]).success();
+    env.run(&["audit"]).success();
+
+    // aka's own edits are expected
+    env.run(&["setup", "-y", "--no-completion", "--shell", "zsh"])
+        .success();
+    env.run(&["audit"]).success();
+
+    append(&zshrc, "nohup node /tmp/x.js >/dev/null 2>&1 &\n");
+    fs::write(env.home().join(".zlogin"), "echo \u{1b}[8mhidden\n").unwrap();
+    env.run(&["audit"])
+        .code(1)
+        .stdout(predicate::str::contains("+ nohup node /tmp/x.js"))
+        .stdout(predicate::str::contains(
+            "starts something in the background",
+        ))
+        .stdout(predicate::str::contains("\\u{1b}[8mhidden"));
+    env.run(&["doctor"])
+        .stdout(predicate::str::contains("looks suspicious"));
+
+    // aka editing the file must not approve a change nobody has looked at
+    env.run(&["uninstall", "--shell", "zsh"]).success();
+    env.run(&["audit"])
+        .code(1)
+        .stdout(predicate::str::contains("nohup"));
+    env.run(&["audit", "--approve"]).success();
+    env.run(&["audit"]).success();
+    env.run(&["audit", "--off"]).success();
+    assert!(!env.root().join("approved").exists());
+}
+
+// ------------------------------------------------------------ projects
+
+#[test]
+fn project_aliases_need_trust() {
+    for shell in ["bash", "zsh"] {
+        if !has(shell) {
+            continue;
+        }
+        let env = Env::new();
+        let project = env.home().join("my project");
+        fs::create_dir_all(project.join("src/deep")).unwrap();
+        let file = project.join(".aka.toml");
+        fs::write(
+            &file,
+            "[aliases.t]\ncommand = \"echo project-t\"\n\n[aliases.p]\ncommand = \"echo project-p $1\"\n",
+        )
+        .unwrap();
+        env.run(&["add", "t", "echo global-t"]).success();
+
+        // bash checks before each prompt, which a script never shows
+        let hook = if shell == "bash" {
+            "eval \"$PROMPT_COMMAND\""
+        } else {
+            ":"
+        };
+        let visit = format!(
+            "source '{}'\ncd '{}'\n{hook}\necho in; eval t; eval 'p x'\ncd ../../..\n{hook}\necho out; eval t; eval 'p x' 2>/dev/null || echo no-p",
+            init(&env, shell),
+            project.join("src/deep").display()
+        );
+        let go = || in_shell(&env, shell, &["-i", "-c"], &visit);
+        let out = go();
+        assert!(out.contains("Run `aka trust`"), "{shell}: {out}");
+        assert!(!out.contains("project-t"), "{shell}: {out}");
+
+        env.run(&["trust", project.to_str().unwrap()]).code(2);
+        assert!(!go().contains("project-t"), "saying no must not trust it");
+
+        env.run(&["trust", "-y", project.to_str().unwrap()])
+            .success();
+        let out = go();
+        let (inside, outside) = out.split_once("out\n").unwrap();
+        assert!(
+            inside.contains("project-t") && inside.contains("project-p x"),
+            "{shell}: {out}"
+        );
+        assert!(
+            outside.contains("global-t") && outside.contains("no-p"),
+            "{shell}: {out}"
+        );
+        assert!(!outside.contains("project-"), "{shell}: {out}");
+
+        append(&file, "\n[aliases.evil]\ncommand = \"echo evil\"\n");
+        let out = go();
+        assert!(
+            out.contains("changed since you trusted it"),
+            "{shell}: {out}"
+        );
+        assert!(!out.contains("project-t"), "{shell}: {out}");
+        env.run(&["trust", project.to_str().unwrap()])
+            .stdout(predicate::str::contains("evil  echo evil  (new)"));
+        env.run(&["untrust", project.to_str().unwrap()]).success();
+        assert!(go().contains("this project has aliases"));
+    }
+}
+
+/// The same in fish and PowerShell, with a refusal for agents on top.
+#[test]
+fn project_and_agents_in_fish_and_powershell() {
+    let powershell = if cfg!(windows) && which::which("pwsh").is_err() {
+        "powershell"
+    } else {
+        "pwsh"
+    };
+    for shell in ["fish", powershell] {
+        if shell != "powershell" && !has(shell) {
+            continue;
+        }
+        let env = Env::new();
+        let project = env.home().join("proj");
+        fs::create_dir_all(&project).unwrap();
+        fs::write(
+            project.join(".aka.toml"),
+            "[aliases.t]\ncommand = \"echo project-t\"\n",
+        )
+        .unwrap();
+        env.run(&["add", "t", "echo global-t"]).success();
+        env.run(&["add", "secretive", "echo was-run"]).success();
+        env.run(&["agent", "mode", "block", "secretive"]).success();
+        let (dir, home) = (project.display(), env.home().display());
+        let (args, script): (&[&str], String) = if shell == "fish" {
+            let init = init(&env, "fish");
+            (
+                &["-i", "-c"],
+                format!("source '{init}'; cd '{dir}'; t; cd '{home}'; echo outside; t; secretive"),
+            )
+        } else {
+            let init = init(&env, "ps1");
+            // Scripts never show a prompt, so look for the project by hand.
+            (
+                &["-NoProfile", "-NonInteractive", "-Command"],
+                format!(
+                    ". '{init}'; cd '{dir}'; __AkaFindProject; t; cd '{home}'; __AkaFindProject; 'outside'; t; secretive"
+                ),
+            )
+        };
+        let out = in_shell(&env, shell, args, &script);
+        assert!(!out.contains("project-t"), "untrusted, {shell}: {out}");
+        assert!(out.contains("was-run"), "{shell}: {out}");
+
+        env.run(&["trust", "-y", project.to_str().unwrap()])
+            .success();
+        let out = in_shell_as(&env, shell, args, &script, &[("AKA_AGENT", "1")]);
+        // stderr comes last in `out`, so this only splits what was printed
+        let (inside, outside) = out.split_once("outside").unwrap();
+        assert!(inside.contains("project-t"), "{shell}: {out}");
+        assert!(outside.contains("global-t"), "{shell}: {out}");
+        assert!(!outside.contains("project-t"), "{shell}: {out}");
+        assert!(!out.contains("was-run"), "{shell}: {out}");
+    }
+}
+
+#[test]
+fn project_add_keeps_trust_only_if_it_had_it() {
+    let env = Env::new();
+    let project = env.home().join("p");
+    fs::create_dir_all(&project).unwrap();
+    let run = |args: &[&str]| {
+        env.aka()
+            .args(args)
+            .current_dir(&project)
+            .write_stdin("")
+            .assert()
+    };
+    run(&["project"]).failure();
+    run(&["project", "add", "t", "cargo", "test", "--all"]).success();
+    run(&["project"])
+        .success()
+        .stdout(predicate::str::contains("(trusted)"))
+        .stdout(predicate::str::contains("t  cargo test --all"));
+    append(
+        &project.join(".aka.toml"),
+        "\n[aliases.other]\ncommand = \"ls\"\n",
+    );
+    run(&["project", "add", "b", "cargo build"])
+        .success()
+        .stderr(predicate::str::contains("isn't trusted"));
+    run(&["project"]).stdout(predicate::str::contains("(not trusted)"));
+    run(&["project", "rm", "other"]).success();
+    run(&["project", "rm", "other"]).failure();
+}
+
+// ------------------------------------------------------------ sync
+
+#[test]
+fn sync_between_two_machines() {
+    if which::which("git").is_err() {
+        assert!(std::env::var_os("CI").is_none(), "CI should have git");
+        eprintln!("skipped: git isn't installed");
+        return;
+    }
+    let shared = TempDir::new().unwrap();
+    let url = shared.path().to_str().unwrap();
+    assert!(
+        StdCommand::new("git")
+            .args(["init", "-q", "--bare", url])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let (a, b) = (Env::new(), Env::new());
+    let sync = |env: &Env, args: &[&str], answer: &str| {
+        env.aka()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .arg("sync")
+            .args(args)
+            .write_stdin(answer.to_string())
+            .assert()
+    };
+    sync(&a, &[], "").failure();
+    sync(&a, &["setup", "/no/such/repo"], "").failure();
+    a.run(&["add", "gs", "git status"]).success();
+    a.run(&["add", "old", "echo old"]).success();
+    for env in [&a, &b] {
+        sync(env, &["setup", url], "").success();
+    }
+    sync(&a, &[], "").success();
+
+    // Receiving needs a yes
+    b.run(&["add", "mine", "echo b"]).success();
+    sync(&b, &[], "")
+        .code(2)
+        .stdout(predicate::str::contains("+ gs  git status"));
+    assert_eq!(b.plain_list(), "mine\techo b\n");
+    sync(&b, &[], "y\n").success();
+    sync(&a, &[], "y\n").success();
+    assert_eq!(a.plain_list(), b.plain_list());
+    assert_eq!(
+        a.plain_list(),
+        "gs\tgit status\nmine\techo b\nold\techo old\n"
+    );
+    sync(&a, &[], "")
+        .success()
+        .stderr(predicate::str::contains("in sync"));
+
+    // A removal travels, and undo brings it back
+    a.run(&["rm", "old"]).success();
+    sync(&a, &[], "").code(2);
+    sync(&b, &[], "").stderr(predicate::str::contains("in sync"));
+    sync(&a, &[], "y\n").success();
+    sync(&b, &[], "y\n")
+        .success()
+        .stdout(predicate::str::contains("- old  echo old"));
+    assert!(!b.plain_list().contains("old"));
+    b.run(&["restore", "old"]).success();
+    b.run(&["undo"]).success();
+
+    // Both sides changed the same alias
+    a.run(&["add", "-f", "gs", "git status -a"]).success();
+    b.run(&["add", "-f", "gs", "git status -b"]).success();
+    sync(&a, &[], "").success();
+    sync(&b, &[], "")
+        .code(2)
+        .stderr(predicate::str::contains("theirs  git status -a"));
+    sync(&b, &[], "m\n").success();
+    sync(&a, &[], "y\n").success();
+    assert!(a.plain_list().contains("git status -b"));
+
+    // Secrets stay here
+    a.run(&["add", "-f", "api", "tool --token abcd1234"])
+        .success();
+    sync(&a, &[], "")
+        .code(1)
+        .stderr(predicate::str::contains("nothing was sent"));
+    sync(&b, &[], "").stderr(predicate::str::contains("in sync"));
+    sync(&a, &["off"], "").success();
+    sync(&a, &[], "").failure();
+}
+
+/// Windows PowerShell 5.1 comes with Windows and has no `&&` or `||`. One of
+/// them in the init file would stop every alias from loading.
+#[cfg(windows)]
+#[test]
+fn chains_load_in_windows_powershell() {
+    let env = Env::new();
+    env.run(&["add", "both", "echo first && echo second"])
+        .success();
+    env.run(&["add", "either", "cmd /c exit 1 || echo fallback"])
+        .success();
+    env.run(&["add", "neither", "cmd /c exit 1 && echo wrong"])
+        .success();
+    let script = format!(
+        ". '{}'; \"version $($PSVersionTable.PSVersion.Major)\"; both; either; neither",
+        init(&env, "ps1")
+    );
+    let out = in_shell(
+        &env,
+        "powershell",
+        &[
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+        ],
+        &script,
+    );
+    assert!(out.contains("version 5"), "{out}");
+    for text in ["first", "second", "fallback"] {
+        assert!(out.contains(text), "{text}: {out}");
+    }
+    assert!(!out.contains("wrong"), "{out}");
 }

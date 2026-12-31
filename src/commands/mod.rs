@@ -4,11 +4,17 @@ pub mod manage;
 
 use anyhow::Result;
 
-use crate::cli::{AddArgs, AddOpts, Cli, Command, ConfigAction, Format, ListArgs};
+use crate::cli::{
+    AddArgs, AddOpts, AgentAction, Cli, Command, ConfigAction, Format, ListArgs, ProjectAction,
+    SyncAction,
+};
 use crate::context::Ctx;
 use crate::model::{Alias, State};
 use crate::paths::Paths;
-use crate::{config, import, prompt, setup, shells, store, suggest, ui};
+use crate::{
+    agent, audit, config, import, project, prompt, setup, shells, store, suggest, sync,
+    transcripts, ui,
+};
 
 pub fn run(cli: Cli) -> Result<()> {
     let ctx = Ctx {
@@ -22,7 +28,17 @@ pub fn run(cli: Cli) -> Result<()> {
     // is broken, since they're how you find and fix the problem.
     let writes_files = !matches!(
         cli.command,
-        Some(Command::Init { .. } | Command::Edit { name: None } | Command::Doctor)
+        Some(
+            Command::Init { .. }
+                | Command::Edit { name: None }
+                | Command::Doctor
+                | Command::Project {
+                    action: Some(ProjectAction::Env { .. })
+                }
+                | Command::Agent {
+                    action: Some(AgentAction::Hook { .. })
+                }
+        )
     );
     if writes_files && !ctx.dry_run {
         shells::ensure_fresh(&ctx.paths)?;
@@ -50,16 +66,30 @@ fn default_view(ctx: &Ctx) -> Result<()> {
     Ok(())
 }
 
-fn suggest_cmd(ctx: &Ctx, limit: usize, min_count: usize) -> Result<()> {
+fn suggest_cmd(ctx: &Ctx, limit: usize, min_count: usize, agents: bool) -> Result<()> {
     let files = suggest::history_files(&ctx.paths);
-    if files.is_empty() {
+    let sessions = if agents {
+        transcripts::folders(&ctx.paths)
+    } else {
+        Vec::new()
+    };
+    if agents && sessions.is_empty() {
+        ui::info("Couldn't find any Claude Code or Codex sessions.");
+    }
+    if files.is_empty() && sessions.is_empty() {
         ui::info("Couldn't find any shell history to learn from.");
         return Ok(());
     }
-    let history: Vec<String> = files.iter().flat_map(suggest::read_history).collect();
+    let mut history: Vec<String> = files.iter().flat_map(suggest::read_history).collect();
+    history.extend(transcripts::read_commands(&sessions));
     let state = store::load(&ctx.paths)?;
     let found = suggest::suggest(&history, &state, &suggest::Options { min_count, limit });
-    let sources: Vec<String> = files.iter().map(|f| ctx.paths.pretty(&f.path)).collect();
+    let sources: Vec<String> = files
+        .iter()
+        .map(|f| &f.path)
+        .chain(&sessions)
+        .map(|p| ctx.paths.pretty(p))
+        .collect();
     ui::hint(format!(
         "Read {} commands from {}, locally.",
         history.len(),
@@ -193,7 +223,11 @@ fn dispatch(ctx: &Ctx, command: Command) -> Result<()> {
         Command::Tag { name, tags } => manage::tag(ctx, &name, tags, true),
         Command::Untag { name, tags } => manage::tag(ctx, &name, tags, false),
         Command::Tags => list::tags(ctx),
-        Command::Suggest { limit, min_count } => suggest_cmd(ctx, limit, min_count),
+        Command::Suggest {
+            limit,
+            min_count,
+            agents,
+        } => suggest_cmd(ctx, limit, min_count, agents),
         Command::Lock { names } => {
             manage::set_flag(ctx, names, "lock", "locked", |a: &mut Alias| {
                 !std::mem::replace(&mut a.locked, true)
@@ -225,11 +259,44 @@ fn dispatch(ctx: &Ctx, command: Command) -> Result<()> {
                 init_path: &path,
                 completer: &completer,
                 os: crate::model::Os::current(),
+                is_real: crate::safety::is_real_command,
             };
             ui::print(shells::render(shell, &state, &rc).trim_end());
             Ok(())
         }
         Command::Import(args) => import::run(ctx, args),
+        Command::Agent { action } => match action {
+            None => agent::status(ctx),
+            Some(AgentAction::Mode { mode, names }) => agent::mode(ctx, mode.mode(), names),
+            Some(AgentAction::Skill { install, remove }) => agent::skill(ctx, install, remove),
+            Some(AgentAction::Guard {
+                install,
+                remove,
+                agent,
+            }) => agent::guard(ctx, install, remove, agent),
+            Some(AgentAction::Hook { agent }) => agent::hook(ctx, agent),
+        },
+        Command::Project { action } => match action {
+            None => project::list(ctx),
+            Some(ProjectAction::Add {
+                description,
+                name,
+                command,
+            }) => project::add(ctx, &name, &command, description),
+            Some(ProjectAction::Rm { name }) => project::rm(ctx, &name),
+            Some(ProjectAction::Env { shell, file, quiet }) => {
+                project::env(ctx, shell, &file, quiet)
+            }
+        },
+        Command::Trust { path } => project::trust(ctx, path),
+        Command::Untrust { path } => project::untrust(ctx, path),
+        Command::Sync { action } => match action {
+            None => sync::run(ctx),
+            Some(SyncAction::Setup { url }) => sync::setup(ctx, &url),
+            Some(SyncAction::Off) => sync::off(ctx),
+        },
+        Command::Audit { approve, off } => audit::run(ctx, approve, off),
+        Command::Refresh => store::regenerate(&ctx.paths),
         Command::Doctor => doctor::run(ctx),
         Command::Config { action } => config_cmd(ctx, action),
     }

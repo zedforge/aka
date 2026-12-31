@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use crate::cli::{Format, ListArgs};
 use crate::context::Ctx;
-use crate::model::{Alias, Os, Shell};
+use crate::model::{AgentMode, Alias, Os, Shell};
 use crate::{safety, store, ui};
 
 use super::manage::existing;
@@ -22,6 +22,8 @@ struct JsonAlias<'a> {
     os: &'a [Os],
     locked: bool,
     confirm: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agents: Option<AgentMode>,
     created_at: &'a str,
 }
 
@@ -77,6 +79,7 @@ pub fn list(ctx: &Ctx, args: ListArgs) -> Result<()> {
                     os: &a.os,
                     locked: a.locked,
                     confirm: a.confirm,
+                    agents: a.agents,
                     created_at: &a.created_at,
                 })
                 .collect();
@@ -214,6 +217,10 @@ pub fn show(ctx: &Ctx, name: &str) -> Result<()> {
         all(join(alias.os.iter().map(|s| s.to_string()).collect()))
     ));
     ui::print(format!("  status       {}", status.join(", ")));
+    ui::print(format!(
+        "  agents       {}",
+        alias.for_agents(name, safety::is_real_command).describe()
+    ));
     if let Ok(t) = chrono::DateTime::parse_from_rfc3339(&alias.created_at) {
         ui::print(format!(
             "  added        {}",
