@@ -16,10 +16,10 @@
 Manage your shell aliases from one place.
 
 ```sh
-aka add gs "git status"
+aka add nrd "npm run dev"
 ```
 
-That's it. `gs` works right away in the terminal you're in, and in every new one, whether you use bash, zsh, fish or PowerShell. You never have to open `.zshrc` again.
+That's it. `nrd` works right away in the terminal you're in, and in every new one, whether you use bash, zsh, fish or PowerShell. You never have to open `.zshrc` again.
 
 ![aka adding an alias, catching a conflict, listing and undoing](docs/demo.gif)
 

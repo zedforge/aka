@@ -53,11 +53,12 @@
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
 }
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400;500;700;800&family=Spline+Sans+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="preload" as="font" type="font/woff2" href="fonts/gabarito.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="fonts/spline-sans-mono.woff2" crossorigin>
 <link rel="preload" as="image" href="key.png">
 <style>
+  @font-face { font-family: "Gabarito"; src: url(fonts/gabarito.woff2) format("woff2"); font-weight: 400 900; font-display: swap; }
+  @font-face { font-family: "Spline Sans Mono"; src: url(fonts/spline-sans-mono.woff2) format("woff2"); font-weight: 300 700; font-display: swap; }
   :root {
     --cobalt: #2436FF; --navy: #0B1050; --orange: #FF4A1C; --ice: #EAF0FF;
     --sans: "Gabarito", ui-rounded, system-ui, sans-serif;
@@ -90,6 +91,9 @@
   :focus-visible { outline: 3px solid currentColor; outline-offset: 4px; border-radius: 6px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   section, header, footer { padding-inline: max(var(--gut), env(safe-area-inset-left)) max(var(--gut), env(safe-area-inset-right)); }
+
+  /* Without JavaScript the page shows the finished example, and hides what couldn't work */
+  @media (scripting: none) { .js, .examples, .copy { display: none !important; } .try input, .cap { pointer-events: none; } }
 
   /* ---- top ---- */
   header, .hero { color: #fff; }
@@ -266,21 +270,21 @@
 
     <div class="try">
       <label for="cmd">Type a command you’re tired of</label>
-      <div class="field"><div id="ghost" aria-hidden="true"></div><input id="cmd" value="npm run dev" maxlength="120" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div class="field"><div id="ghost" aria-hidden="true"><b>n</b>pm <b>r</b>un <b>d</b>ev</div><input id="cmd" value="npm run dev" maxlength="120" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
       <div class="examples" role="group" aria-label="Examples">
         <button type="button">git status</button>
         <button type="button">docker compose up</button>
         <button type="button">npm run dev</button>
       </div>
       <div class="out">
-        <div class="keys" id="keys" role="group" aria-label="The short name, one key per letter"></div>
+        <div class="keys" id="keys" role="group" aria-label="The short name, one key per letter" style="--count:3"><button class="cap" type="button" data-key="n" aria-label="n"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>n</em></span></button><button class="cap" type="button" data-key="r" aria-label="r"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>r</em></span></button><button class="cap" type="button" data-key="d" aria-label="d"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>d</em></span></button></div>
         <div class="sum">
-          <strong id="sum"></strong>
-          <div class="line"><code id="add"></code><button class="copy" type="button" data-for="add">Copy</button></div>
-          <p>Press the keys in order to run it.</p>
+          <strong id="sum">3 keys instead of 11.</strong>
+          <div class="line"><code id="add">aka add nrd "npm run dev"</code><button class="copy" type="button" data-for="add">Copy</button></div>
+          <p class="js">Press the keys in order to run it.</p>
         </div>
       </div>
-      <div class="term run" id="run" tabindex="0" role="region" aria-label="Terminal"></div>
+      <div class="term run" id="run" tabindex="0" role="region" aria-label="Terminal"><div><span class="d">$</span> <b>nrd</b></div><div><span class="d">&gt; app@1.0.0 dev</span></div><div><span class="d">&gt; vite</span></div><div></div><div>  <span class="g">VITE</span> ready in <b>214</b> ms</div><div>  <span class="g">➜</span>  Local: <span class="y">http://localhost:5173/</span></div></div>
       <div class="sr" id="live" aria-live="polite"></div>
     </div>
   </section>
