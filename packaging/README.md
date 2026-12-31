@@ -22,25 +22,20 @@ irm https://github.com/zedforge/aka/releases/latest/download/install.ps1 | iex
 
 ## Package managers
 
-These are off until you set them up once. Each one only needs a repository and a token.
+The Release workflow updates Homebrew and Scoop by itself, then installs aka from both to check they work. To publish a version again, run the `Packages` workflow by hand with that version.
 
-### Homebrew
+Each repository has a deploy key that can only write to it. The private half is a secret in this repository. To replace one, make a new key with `ssh-keygen -t ed25519`, add the public half to the repository as a deploy key with write access, and update the secret. Delete the private key file afterwards.
 
-1. Create a public repo called `zedforge/homebrew-tap`.
-2. Create a fine-grained token with write access to that repo only, and add it to this repo as the secret `HOMEBREW_TAP_TOKEN`.
-3. Add the repository variable `HOMEBREW_TAP_ENABLED` = `true`.
+| | Repository | Secret | Turned on by the variable |
+|---|---|---|---|
+| Homebrew | `zedforge/homebrew-tap` | `HOMEBREW_TAP_KEY` | `HOMEBREW_TAP_ENABLED` = `true` |
+| Scoop | `zedforge/scoop-bucket` | `SCOOP_BUCKET_KEY` | `SCOOP_BUCKET_ENABLED` = `true` |
 
-Every release then updates `Formula/aka.rb`, and people install with:
+People install with:
 
 ```sh
 brew install zedforge/tap/aka
 ```
-
-### Scoop
-
-1. Create a public repo called `zedforge/scoop-bucket`.
-2. Add a token with write access to it as the secret `SCOOP_BUCKET_TOKEN`.
-3. Add the repository variable `SCOOP_BUCKET_ENABLED` = `true`.
 
 ```powershell
 scoop bucket add zedforge https://github.com/zedforge/scoop-bucket
@@ -49,7 +44,7 @@ scoop install aka
 
 ### winget
 
-The first version has to go in by hand, since the winget maintainers review new packages:
+This one is still off. The first version has to go in by hand, since the winget maintainers review new packages:
 
 ```powershell
 winget install wingetcreate
