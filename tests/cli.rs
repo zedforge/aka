@@ -1221,7 +1221,7 @@ fn copied_shells_still_notice_agents() {
     env.run(&["add", "-f", "ls", "echo fancy"]).success();
     let copy = env.home().join("copy.sh");
     let script = format!(
-        "source '{}'; {{ typeset -f; alias -L }} > '{}'",
+        "source '{}'; {{ echo 'unalias -a'; typeset -f; alias -L }} > '{}'",
         init(&env, "zsh"),
         copy.display()
     );

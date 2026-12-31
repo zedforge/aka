@@ -1112,7 +1112,11 @@ mod tests {
             os: Os::Linux,
             is_real: |n| n == "ls",
         };
-        render(shell, &sample(), &rc).replace(VERSION, "X.Y.Z")
+        render(shell, &sample(), &rc)
+            .replace(VERSION, "X.Y.Z")
+            // Windows joins paths with a backslash, which fish escapes
+            .replace(r"aka\\aliases.toml", "aka/aliases.toml")
+            .replace(r"aka\aliases.toml", "aka/aliases.toml")
     }
 
     #[test]
