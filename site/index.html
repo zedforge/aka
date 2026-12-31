@@ -7,7 +7,7 @@
 <meta name="description" content="aka gives your long shell commands short names, in bash, zsh, fish and PowerShell. Aliases work right away, with undo, safety checks and suggestions from your history. Free and open source.">
 <meta name="theme-color" content="#08080A">
 <meta name="color-scheme" content="dark">
-<link rel="canonical" href="https://boltbench.github.io/aka/">
+<link rel="canonical" href="https://zedforge.github.io/aka/">
 
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
@@ -16,11 +16,11 @@
 <!-- Link previews (X, LinkedIn, Slack, Discord, iMessage) -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="aka">
-<meta property="og:url" content="https://boltbench.github.io/aka/">
+<meta property="og:url" content="https://zedforge.github.io/aka/">
 <meta property="og:title" content="aka · short names for long commands">
 <meta property="og:description" content="Name a long shell command once and use the short version everywhere: bash, zsh, fish and PowerShell. Free and open source.">
-<meta property="og:image" content="https://boltbench.github.io/aka/share.png">
-<meta property="og:image:secure_url" content="https://boltbench.github.io/aka/share.png">
+<meta property="og:image" content="https://zedforge.github.io/aka/share.png">
+<meta property="og:image:secure_url" content="https://zedforge.github.io/aka/share.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -29,7 +29,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="aka · short names for long commands">
 <meta name="twitter:description" content="Name a long shell command once and use the short version everywhere: bash, zsh, fish and PowerShell. Free and open source.">
-<meta name="twitter:image" content="https://boltbench.github.io/aka/share.png">
+<meta name="twitter:image" content="https://zedforge.github.io/aka/share.png">
 <meta name="twitter:image:alt" content="The command git log --oneline --graph with the letters g, l, o and g highlighted, the alias aka makes from it.">
 <meta name="twitter:creator" content="@morpheus_flc">
 
@@ -41,15 +41,15 @@
   "name": "aka",
   "alternateName": "A.K.A (also known as)",
   "description": "Gives long shell commands short names in bash, zsh, fish and PowerShell.",
-  "url": "https://boltbench.github.io/aka/",
-  "downloadUrl": "https://github.com/boltbench/aka/releases/latest",
-  "codeRepository": "https://github.com/boltbench/aka",
+  "url": "https://zedforge.github.io/aka/",
+  "downloadUrl": "https://github.com/zedforge/aka/releases/latest",
+  "codeRepository": "https://github.com/zedforge/aka",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "macOS, Linux, Windows",
   "license": "https://opensource.org/licenses/MIT",
-  "image": "https://boltbench.github.io/aka/share.png",
+  "image": "https://zedforge.github.io/aka/share.png",
   "author": { "@type": "Person", "name": "Zouhair Loucif" },
-  "publisher": { "@type": "Organization", "name": "BoltBench", "url": "https://github.com/boltbench" },
+  "publisher": { "@type": "Organization", "name": "ZedForge", "url": "https://github.com/zedforge" },
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
 }
 </script>
@@ -207,7 +207,7 @@
         <circle cx="169" cy="312" r="21" fill="url(#d)"/><circle cx="347" cy="312" r="21" fill="url(#d)"/>
       </svg>
     </a>
-    <a class="top-link" href="https://github.com/boltbench/aka">GitHub ↗</a>
+    <a class="top-link" href="https://github.com/zedforge/aka">GitHub ↗</a>
   </header>
 
   <main>
@@ -222,7 +222,7 @@
           <button aria-pressed="false" data-os="cargo">Cargo</button>
         </div>
         <div class="cmd">
-          <code><span class="p">$ </span><span id="install">curl -fsSL https://github.com/boltbench/aka/releases/latest/download/install.sh | sh</span></code>
+          <code><span class="p">$ </span><span id="install">curl -fsSL https://github.com/zedforge/aka/releases/latest/download/install.sh | sh</span></code>
           <button class="copy" id="copy">Copy</button>
         </div>
       </div>
@@ -232,21 +232,24 @@
       <div class="row"><div class="k">aka add</div><div class="v">Name any command once. It works right away, in the terminal you're in and every new one.</div></div>
       <div class="row"><div class="k">aka suggest</div><div class="v">Reads your history, locally, and finds the long commands worth shortening.</div></div>
       <div class="row"><div class="k">aka undo</div><div class="v">Every change is backed up. Nothing gets replaced without asking.</div></div>
-      <div class="row"><div class="k">AGENTS.md</div><div class="v">List your aliases for your AI agent and it writes <code>glog</code> instead of the whole thing. Fewer characters, fewer tokens.</div></div>
+      <div class="row"><div class="k">aka agent</div><div class="v">AI coding agents copy your aliases, and <code>ls</code> = <code>eza</code> breaks their commands. You keep your alias, they get the real command. It can also teach them your shortcuts.</div></div>
+      <div class="row"><div class="k">aka project</div><div class="v">Aliases that load inside a project and leave when you do. Nothing in a repository loads until you trust it.</div></div>
+      <div class="row"><div class="k">aka sync</div><div class="v">The same aliases on every machine, through your own git repository. You see each change before it lands.</div></div>
+      <div class="row"><div class="k">aka audit</div><div class="v">Tells you when something changes your shell profiles, a favorite hiding place for malware.</div></div>
     </section>
   </main>
 
   <footer>
-    <span>MIT · A <a href="https://github.com/boltbench">BoltBench</a> project · No tracking</span>
-    <span><a href="https://github.com/boltbench/aka">Source</a> · <a href="https://github.com/boltbench/aka/releases/latest">Releases</a></span>
+    <span>MIT · A <a href="https://github.com/zedforge">ZedForge</a> project · No tracking</span>
+    <span><a href="https://github.com/zedforge/aka">Source</a> · <a href="https://github.com/zedforge/aka/releases/latest">Releases</a></span>
   </footer>
 </div>
 
 <script>
   const installs = {
-    unix: 'curl -fsSL https://github.com/boltbench/aka/releases/latest/download/install.sh | sh',
-    win: 'irm https://github.com/boltbench/aka/releases/latest/download/install.ps1 | iex',
-    cargo: 'cargo install --git https://github.com/boltbench/aka',
+    unix: 'curl -fsSL https://github.com/zedforge/aka/releases/latest/download/install.sh | sh',
+    win: 'irm https://github.com/zedforge/aka/releases/latest/download/install.ps1 | iex',
+    cargo: 'cargo install --git https://github.com/zedforge/aka',
   };
   const installEl = document.getElementById('install');
   const osButtons = document.querySelectorAll('.os button');

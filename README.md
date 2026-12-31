@@ -5,11 +5,11 @@
   </picture>
 </p>
 
-<p align="center"><b>Also known as: your shell aliases, in one place.</b><br><a href="https://boltbench.github.io/aka/">boltbench.github.io/aka</a></p>
+<p align="center"><b>Also known as: your shell aliases, in one place.</b><br><a href="https://zedforge.github.io/aka/">zedforge.github.io/aka</a></p>
 
 <p align="center">
-  <a href="https://github.com/boltbench/aka/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/boltbench/aka/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/boltbench/aka/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/boltbench/aka"></a>
+  <a href="https://github.com/zedforge/aka/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/zedforge/aka/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/zedforge/aka/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/zedforge/aka"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
 </p>
 
@@ -55,19 +55,19 @@ A.K.A keeps every alias in one file and turns it into the right syntax for each 
 **macOS and Linux**
 
 ```sh
-curl -fsSL https://github.com/boltbench/aka/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/zedforge/aka/releases/latest/download/install.sh | sh
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-irm https://github.com/boltbench/aka/releases/latest/download/install.ps1 | iex
+irm https://github.com/zedforge/aka/releases/latest/download/install.ps1 | iex
 ```
 
-Both scripts download the right binary for your system, check its checksum, and install it (to `~/.local/bin`, or `%LOCALAPPDATA%\Programs\aka` on Windows). You can also grab a binary from the [releases page](https://github.com/boltbench/aka/releases), or build from source with Rust:
+Both scripts download the right binary for your system, check its checksum, and install it (to `~/.local/bin`, or `%LOCALAPPDATA%\Programs\aka` on Windows). You can also grab a binary from the [releases page](https://github.com/zedforge/aka/releases), or build from source with Rust:
 
 ```sh
-cargo install --git https://github.com/boltbench/aka
+cargo install --git https://github.com/zedforge/aka
 ```
 
 Then hook it into your shells, once:

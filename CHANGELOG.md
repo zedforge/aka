@@ -19,6 +19,10 @@
 - Edits by hand or from a dotfiles repo only loaded after another aka command
 - `&&` in an alias could stop the init file from loading in Windows PowerShell 5.1
 
+## 0.1.1 (2026-12-29)
+
+- aka now lives at [github.com/zedforge/aka](https://github.com/zedforge/aka). The install scripts and links use the new address.
+
 ## 0.1.0 (2026-09-24)
 
 First version.
