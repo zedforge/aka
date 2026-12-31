@@ -81,7 +81,7 @@
   header, .hero { background: var(--cobalt); color: #fff; }
   header { display: flex; align-items: center; justify-content: space-between; padding-block: 22px; }
   .mark { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 30px; letter-spacing: -.03em; line-height: 1; }
-  .mark i { width: 42px; aspect-ratio: 836/850; background: url(key.png) center/contain no-repeat; display: grid; justify-items: center; font-style: normal; font-size: 19px; padding-top: 6px; }
+  .mark img { height: 44px; width: 44px; margin-left: -3px; }
   nav { display: flex; gap: 28px; font-weight: 500; }
   nav a { text-decoration: none; padding-block: 6px; }
   nav a:hover { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; }
@@ -107,10 +107,10 @@
   .out { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(28px, 5vw, 80px); margin-top: clamp(22px, 3.6vh, 52px); }
   .keys { display: flex; }
   .cap { position: relative; width: clamp(64px, 12.4vw, 184px); margin-right: -.4vw; touch-action: manipulation; }
-  .cap img { display: block; width: 100%; height: auto; }
+  .cap { cursor: pointer; user-select: none; } .cap img { display: block; width: 100%; height: auto; -webkit-user-drag: none; }
   .cap::before { content: ""; position: absolute; inset: 62% 3% -5%; background: #0a1391; border-radius: 22%; filter: blur(9px); transform: translateY(8%); }
   .cap span { position: absolute; inset: 0; display: block; }
-  .cap em { position: absolute; left: 0; right: 0; top: 23%; transform: translateY(-50%) scaleY(.86); text-align: center; font: 700 clamp(30px, 5.6vw, 84px)/1 var(--sans); color: #fff; }
+  .cap em { position: absolute; left: 0; right: 0; top: 25%; transform: translateY(-50%) scaleY(.86); text-align: center; font: 700 clamp(30px, 5.6vw, 84px)/1 var(--sans); color: #fff; }
   .cap .move { position: relative; display: block; inset: auto; }
   .cap:focus-visible { outline-offset: 0; border-radius: 20px; }
   .cap:active .move, .cap.down .move { transform: translateY(7%); }
@@ -120,6 +120,12 @@
   .sum p { margin-top: 12px; max-width: 28em; color: #D9DEFF; }
   .line { display: flex; align-items: center; gap: 16px; }
   .line code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; font: 400 16px/1.5 var(--mono); padding-block: 6px; }
+  /* Fades the cut-off end of a long command until you scroll to it */
+  @property --cut { syntax: "<length>"; inherits: false; initial-value: 0px; }
+  @supports (animation-timeline: scroll()) {
+    .line code { mask: linear-gradient(to right, #000 calc(100% - var(--cut)), transparent); animation: cut linear both; animation-timeline: scroll(self inline); animation-range: calc(100% - 56px) 100%; }
+    @keyframes cut { from { --cut: 56px; } }
+  }
   .copy { flex: none; font-weight: 700; font-size: 17px; min-width: 4.2em; text-align: right; text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; padding-block: 6px; }
   .sum .line { margin-top: 18px; }
 
@@ -165,7 +171,7 @@
 </head>
 <body>
   <header>
-    <a class="mark" href="./" aria-label="aka, home"><i aria-hidden="true">a</i>aka</a>
+    <a class="mark" href="./" aria-label="aka, home"><img src="logo.svg" width="44" height="44" alt="">aka</a>
     <nav aria-label="Main"><a href="#install">Install</a><a href="https://github.com/zedforge/aka">GitHub</a></nav>
   </header>
 <main>
@@ -198,10 +204,10 @@
     <p>Then run <code>aka setup</code> once. It shows which files it will change and asks first.</p>
   </div>
   <ul class="ways">
-    <li><h3>Homebrew</h3><div class="line"><code id="i-brew">brew install zedforge/tap/aka</code><button class="copy" type="button" data-for="i-brew">Copy</button></div></li>
-    <li><h3>macOS and Linux</h3><div class="line"><code id="i-sh">curl -fsSL https://github.com/zedforge/aka/releases/latest/download/install.sh | sh</code><button class="copy" type="button" data-for="i-sh">Copy</button></div></li>
-    <li><h3>Windows</h3><div class="line"><code id="i-ps">irm https://github.com/zedforge/aka/releases/latest/download/install.ps1 | iex</code><button class="copy" type="button" data-for="i-ps">Copy</button></div></li>
-    <li><h3>Scoop</h3><div class="line"><code id="i-scoop">scoop bucket add zedforge https://github.com/zedforge/scoop-bucket; scoop install aka</code><button class="copy" type="button" data-for="i-scoop">Copy</button></div></li>
+    <li data-os="mac linux"><h3>Homebrew</h3><div class="line"><code id="i-brew">brew install zedforge/tap/aka</code><button class="copy" type="button" data-for="i-brew">Copy</button></div></li>
+    <li data-os="mac linux"><h3>macOS and Linux</h3><div class="line"><code id="i-sh">curl -fsSL https://github.com/zedforge/aka/releases/latest/download/install.sh | sh</code><button class="copy" type="button" data-for="i-sh">Copy</button></div></li>
+    <li data-os="win"><h3>Windows</h3><div class="line"><code id="i-ps">irm https://github.com/zedforge/aka/releases/latest/download/install.ps1 | iex</code><button class="copy" type="button" data-for="i-ps">Copy</button></div></li>
+    <li data-os="win"><h3>Scoop</h3><div class="line"><code id="i-scoop">scoop bucket add zedforge https://github.com/zedforge/scoop-bucket; scoop install aka</code><button class="copy" type="button" data-for="i-scoop">Copy</button></div></li>
     <li><h3>Cargo</h3><div class="line"><code id="i-cargo">cargo install --git https://github.com/zedforge/aka</code><button class="copy" type="button" data-for="i-cargo">Copy</button></div></li>
   </ul>
 </section>
@@ -305,7 +311,7 @@ Use the received changes on this machine? [y/N]</div></div>
     keys.replaceChildren(...[...name].map((c, i) => {
       const cap = document.createElement('div');
       cap.className = 'cap';
-      cap.innerHTML = `<div class="move"><img src="key.png" width="440" height="447" alt=""><em>${c}</em></div>`;
+      cap.innerHTML = `<div class="move"><img src="key.png" width="440" height="452" alt=""><em>${c}</em></div>`;
       if (!calm.matches) {
         timers.push(setTimeout(() => cap.classList.add('down'), 250 + i * 150), setTimeout(() => cap.classList.remove('down'), 380 + i * 150));
       }
@@ -319,6 +325,19 @@ Use the received changes on this machine? [y/N]</div></div>
     if (e.target.matches('button')) { input.value = e.target.textContent; update(); }
   });
   update();
+
+  // Your own system's options come first.
+  if (/Windows/.test(navigator.userAgent)) document.querySelector('.ways').prepend(...document.querySelectorAll('[data-os="win"]'));
+
+  // Press the keys yourself, or press Enter to play them again.
+  keys.addEventListener('pointerdown', e => {
+    const cap = e.target.closest('.cap');
+    if (!cap) return;
+    cap.classList.add('down');
+    addEventListener('pointerup', () => cap.classList.remove('down'), { once: true });
+    addEventListener('pointercancel', () => cap.classList.remove('down'), { once: true });
+  });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') draw(shown); });
 
   document.addEventListener('click', async e => {
     const button = e.target.closest('.copy');
