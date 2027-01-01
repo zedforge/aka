@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `aka suggest --agents` skips what agents only do for themselves (loops, temporary files, reading code) and keeps the useful `| grep ...` after a command
+- Long commands in `aka suggest` wrap to fit your terminal
+
 ## 0.2.0 (2026-12-31)
 
 **New**

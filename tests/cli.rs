@@ -1305,7 +1305,7 @@ fn suggest_reads_agent_sessions_only_when_asked() {
     let mut lines = String::new();
     for i in 0..5 {
         let line = format!(
-            r#"{{"message":{{"content":[{{"type":"tool_use","id":"t{i}","name":"Bash","input":{{"command":"cd /x && cargo nextest run --all 2>&1 | tail"}}}}]}}}}"#
+            r#"{{"message":{{"content":[{{"type":"tool_use","id":"t{i}","name":"Bash","input":{{"command":"cd /x && cargo nextest run --all 2>&1 | grep FAIL | tail"}}}}]}}}}"#
         );
         // saved twice, counted once
         lines.push_str(&format!("{line}\n{line}\n"));
@@ -1313,9 +1313,9 @@ fn suggest_reads_agent_sessions_only_when_asked() {
     fs::write(dir.join("s.jsonl"), lines).unwrap();
     env.run(&["suggest"])
         .stdout(predicate::str::contains("nextest").not());
-    env.run(&["suggest", "--agents"])
-        .success()
-        .stdout(predicate::str::is_match("5 +cargo nextest run").unwrap());
+    env.run(&["suggest", "--agents"]).success().stdout(
+        predicate::str::is_match(r"5 +cargo nextest run --all 2>&1 \| grep FAIL +").unwrap(),
+    );
 }
 
 #[cfg(unix)]
