@@ -16,10 +16,10 @@
 Manage your shell aliases from one place.
 
 ```sh
-aka add nrd "npm run dev"
+aka add fails 'npm test 2>&1 | grep -E "FAIL|Error"'
 ```
 
-That's it. `nrd` works right away in the terminal you're in, and in every new one, whether you use bash, zsh, fish or PowerShell. You never have to open `.zshrc` again.
+That's it. `fails` works right away in the terminal you're in, and in every new one, whether you use bash, zsh, fish or PowerShell. You never have to open `.zshrc` again.
 
 ![aka adding an alias, catching a conflict, listing and undoing](docs/demo.gif)
 

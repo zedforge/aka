@@ -171,7 +171,7 @@ pub fn list(ctx: &Ctx, args: ListArgs) -> Result<()> {
 /// Wraps long cells to fit the terminal. Some terminals (tmux panes, CI logs,
 /// `script`) report a width of zero, which would wrap every cell down to one
 /// character, so wrapping only happens when there's a sensible width to fit.
-fn arrangement() -> ContentArrangement {
+pub fn arrangement() -> ContentArrangement {
     match Table::new().width() {
         Some(w) if w >= 40 => ContentArrangement::Dynamic,
         _ => ContentArrangement::Disabled,

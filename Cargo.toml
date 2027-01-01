@@ -1,6 +1,6 @@
 [package]
 name = "aka"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.88"
 description = "A.K.A (also known as): manage your shell aliases from one place, in bash, zsh, fish and PowerShell"

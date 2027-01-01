@@ -175,8 +175,14 @@ pub struct Options {
     pub limit: usize,
 }
 
-/// Ranks commands by how much typing an alias would save.
-pub fn suggest(history: &[String], state: &State, opts: &Options) -> Vec<Suggestion> {
+/// Ranks commands by how much typing an alias would save. `by_agents` has each
+/// command an agent ran, in the forms worth a name.
+pub fn suggest(
+    history: &[String],
+    by_agents: &[Vec<String>],
+    state: &State,
+    opts: &Options,
+) -> Vec<Suggestion> {
     let mut counts: HashMap<String, usize> = HashMap::new();
     let mut whole: HashMap<String, usize> = HashMap::new();
     for raw in history {
@@ -197,6 +203,17 @@ pub fn suggest(history: &[String], state: &State, opts: &Options) -> Vec<Suggest
                 break;
             }
             *counts.entry(prefix.join(" ")).or_default() += 1;
+        }
+    }
+
+    // No prefixes here: agents vary the options, and `grep -rn` alone is no help.
+    for forms in by_agents {
+        for form in forms {
+            let cmd = form.split_whitespace().collect::<Vec<_>>().join(" ");
+            if worth_considering(&cmd, form, state) {
+                *counts.entry(cmd.clone()).or_default() += 1;
+                *whole.entry(cmd).or_default() += 1;
+            }
         }
     }
 
@@ -437,7 +454,7 @@ mod tests {
             ("ls -la", 50),
             ("echo hi there", 2),
         ]);
-        let got = suggest(&history, &State::default(), &opts());
+        let got = suggest(&history, &[], &State::default(), &opts());
         let commands: Vec<&str> = got.iter().map(|s| s.command.as_str()).collect();
         // `ls -la` is too short to bother with, `echo hi there` too rare
         assert_eq!(commands[0], "docker compose up -d");
@@ -451,7 +468,7 @@ mod tests {
         let history: Vec<String> = (0..6)
             .map(|i| format!("git commit -m \"fix {i}\""))
             .collect();
-        let got = suggest(&history, &State::default(), &opts());
+        let got = suggest(&history, &[], &State::default(), &opts());
         assert_eq!(got[0].command, "git commit -m");
         assert_eq!(got[0].count, 6);
         assert_eq!(
@@ -468,7 +485,7 @@ mod tests {
             ("kubectl logs web -n prod", 2),
             ("kubectl logs worker -n prod", 2),
         ]);
-        let got = suggest(&history, &State::default(), &opts());
+        let got = suggest(&history, &[], &State::default(), &opts());
         assert_eq!(got.len(), 1, "{got:?}");
         assert_eq!(got[0].command, "kubectl logs \"$1\" -n prod");
         assert_eq!(got[0].count, 7);
@@ -476,7 +493,7 @@ mod tests {
 
         // Two values could be a coincidence.
         history.truncate(5);
-        let got = suggest(&history, &State::default(), &opts());
+        let got = suggest(&history, &[], &State::default(), &opts());
         assert!(got.iter().all(|s| !s.command.contains('$')), "{got:?}");
     }
 
@@ -494,7 +511,7 @@ mod tests {
             ("mysql -u root --password=hunter2", 10),
             ("deploy --key 9f8e7d6c5b4a39281706f5e4d3c2b1a0ffee", 10),
         ]);
-        assert!(suggest(&history, &state, &opts()).is_empty());
+        assert!(suggest(&history, &[], &state, &opts()).is_empty());
     }
 
     #[test]

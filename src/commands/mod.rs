@@ -80,10 +80,15 @@ fn suggest_cmd(ctx: &Ctx, limit: usize, min_count: usize, agents: bool) -> Resul
         ui::info("Couldn't find any shell history to learn from.");
         return Ok(());
     }
-    let mut history: Vec<String> = files.iter().flat_map(suggest::read_history).collect();
-    history.extend(transcripts::read_commands(&sessions));
+    let history: Vec<String> = files.iter().flat_map(suggest::read_history).collect();
+    let by_agents = transcripts::read_commands(&sessions);
     let state = store::load(&ctx.paths)?;
-    let found = suggest::suggest(&history, &state, &suggest::Options { min_count, limit });
+    let found = suggest::suggest(
+        &history,
+        &by_agents,
+        &state,
+        &suggest::Options { min_count, limit },
+    );
     let sources: Vec<String> = files
         .iter()
         .map(|f| &f.path)
@@ -92,7 +97,7 @@ fn suggest_cmd(ctx: &Ctx, limit: usize, min_count: usize, agents: bool) -> Resul
         .collect();
     ui::hint(format!(
         "Read {} commands from {}, locally.",
-        history.len(),
+        history.len() + by_agents.len(),
         sources.join(", ")
     ));
     if found.is_empty() {
@@ -103,6 +108,7 @@ fn suggest_cmd(ctx: &Ctx, limit: usize, min_count: usize, agents: bool) -> Resul
     let mut table = comfy_table::Table::new();
     table
         .load_style(comfy_table::presets::NOTHING)
+        .set_content_arrangement(list::arrangement())
         .set_header(["#", "USED", "COMMAND", "NAME"]);
     for (i, s) in found.iter().enumerate() {
         table.add_row([

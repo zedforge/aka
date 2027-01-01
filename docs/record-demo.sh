@@ -23,13 +23,15 @@ trap 'rm -rf "$demo"' EXIT INT TERM
 mkdir -p "$demo/bin" "$demo/project"
 cp "$root/target/release/aka" "$demo/bin/aka"
 
-# A real project, so `npm run dev` starts a real server.
+# A real project with two failing tests.
 (
   cd "$demo/project"
-  echo '{ "name": "app", "version": "1.0.0", "private": true, "scripts": { "dev": "vite" } }' > package.json
-  echo '<h1>Hello</h1>' > index.html
-  echo 'export default { clearScreen: false }' > vite.config.mjs # Keeps the typed command in view
-  npm install --silent --no-audit --no-fund --save-dev vite
+  echo '{ "name": "app", "version": "1.0.0", "private": true, "scripts": { "test": "jest" } }' > package.json
+  mkdir -p src
+  echo 'test("adds up the cart", () => { const cart = {}; expect(cart.total()).toBe(42); });' > src/cart.test.js
+  echo 'test("signs in", () => { const res = {}; expect(res.json()).toBeTruthy(); });' > src/login.test.js
+  echo 'test("rounds prices", () => expect(Math.round(1.6)).toBe(2));' > src/price.test.js
+  npm install --silent --no-audit --no-fund --save-dev jest
   # Some history, so the git alias has something to show.
   echo node_modules > .gitignore
   git init -q -b main
@@ -61,6 +63,7 @@ Env PATH "@DEMO@/bin:@TOOLS@:/usr/bin:/bin"
 Env HISTFILE ""
 Env NO_COLOR ""
 Env NPM_CONFIG_UPDATE_NOTIFIER "false"
+Env AKA_AGENT "0"
 
 Hide
 Type "cd @DEMO@/project && aka setup -y --shell zsh --no-completion >/dev/null 2>&1 && source @DEMO@/.config/aka/init.zsh && source @DEMO@/.zshrc && clear"
@@ -68,14 +71,13 @@ Enter
 Sleep 500ms
 Show
 
-Type `aka add nrd "npm run dev" -d "start the dev server"`
+Type `aka add fails 'npm test 2>&1 | grep -E "FAIL|Error"'`
 Sleep 400ms Enter Sleep 1.2s
-Type "nrd"
-Sleep 400ms Enter Sleep 2s
-Ctrl+C Sleep 300ms
+Type "fails"
+Sleep 400ms Enter Sleep 4s
 Type "clear" Enter
 
-Type `aka add nrd "npm run dev -- --open"`
+Type `aka add fails "npm test"`
 Sleep 400ms Enter Sleep 1.5s
 Type "c"
 Sleep 400ms Enter Sleep 1.2s

@@ -24,13 +24,13 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The command npm run dev with the letters n, r and d highlighted, the alias aka makes from it.">
+<meta property="og:image:alt" content="A long npm test command with the letters f, a, i, l and s highlighted, and the five keys that now run it.">
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="aka · short names for long commands">
 <meta name="twitter:description" content="Name a long shell command once and use the short version everywhere: bash, zsh, fish and PowerShell. Free and open source.">
 <meta name="twitter:image" content="https://zedforge.github.io/aka/share.png">
-<meta name="twitter:image:alt" content="The command npm run dev with the letters n, r and d highlighted, the alias aka makes from it.">
+<meta name="twitter:image:alt" content="A long npm test command with the letters f, a, i, l and s highlighted, and the five keys that now run it.">
 <meta name="twitter:creator" content="@morpheus_flc">
 
 <!-- Tells search engines this is a free developer tool -->
@@ -120,6 +120,7 @@
   .field input::selection { background: rgb(255 255 255 / .3); }
   .fly { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; font-family: var(--mono); line-height: 1.2; }
   .examples { display: flex; flex-wrap: wrap; gap: 0 22px; margin-top: 6px; font-size: 17px; }
+  .examples span { align-self: center; white-space: nowrap; color: #D9DEFF; }
   .examples button { min-height: 44px; text-decoration: underline; text-decoration-color: #8A95FF; text-underline-offset: 5px; white-space: nowrap; }
   .examples button:hover { text-decoration-color: #fff; }
 
@@ -242,7 +243,7 @@
     .sum .line code { font-size: 14.5px; }
     .term { font-size: 13px; padding: 18px; border-radius: 14px; }
     .run, .row .term { white-space: pre-wrap; }
-    #t-suggest { white-space: pre; font-size: clamp(10.6px, 2.95vw, 13px); padding-inline: 16px; }
+    #t-suggest { white-space: pre; font-size: clamp(9px, 2.5vw, 13px); padding-inline: 16px; }
     .run { min-height: calc(6 * 1.65em + 36px); }
     .best { padding: 14px 18px 6px; flex-wrap: wrap; gap: 0; border-radius: 14px; }
     .best code { flex: 1 0 100%; white-space: normal; overflow-wrap: anywhere; padding-block: 0; mask: none; }
@@ -266,25 +267,26 @@
 <main>
   <section class="hero" id="hero">
     <h1>Stop typing<br>the&nbsp;whole&nbsp;thing.</h1>
-    <p class="lead">aka gives your long shell commands short names. Name one once and it works in bash, zsh, fish and PowerShell.</p>
+    <p class="lead">aka finds the long commands you and your AI agents run all day, and gives them short names. They work in bash, zsh, fish and PowerShell.</p>
 
     <div class="try">
-      <label for="cmd">Type a command you’re tired of</label>
-      <div class="field"><div id="ghost" aria-hidden="true"><b>n</b>pm <b>r</b>un <b>d</b>ev</div><input id="cmd" value="npm run dev" maxlength="120" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <label for="cmd">Your agent runs this all day</label>
+      <div class="field"><div id="ghost" aria-hidden="true">npm te<b>s</b>t 2&gt;&amp;1 | grep -E "<b>F</b><b>A</b><b>I</b><b>L</b>|Error"</div><input id="cmd" value='npm test 2>&amp;1 | grep -E "FAIL|Error"' aria-describedby="hint" maxlength="120" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
       <div class="examples" role="group" aria-label="Examples">
+        <span id="hint">Type your own, or try</span>
+        <button type="button">docker compose logs -f --tail=100 api</button>
         <button type="button">git status</button>
-        <button type="button">docker compose up</button>
-        <button type="button">npm run dev</button>
+        <button type="button">npm test 2&gt;&amp;1 | grep -E "FAIL|Error"</button>
       </div>
       <div class="out">
-        <div class="keys" id="keys" role="group" aria-label="The short name, one key per letter" style="--count:3"><button class="cap" type="button" data-key="n" aria-label="n"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>n</em></span></button><button class="cap" type="button" data-key="r" aria-label="r"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>r</em></span></button><button class="cap" type="button" data-key="d" aria-label="d"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>d</em></span></button></div>
+        <div class="keys" id="keys" role="group" aria-label="The short name, one key per letter" style="--count:5"><button class="cap" type="button" data-key="f" aria-label="f"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>f</em></span></button><button class="cap" type="button" data-key="a" aria-label="a"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>a</em></span></button><button class="cap" type="button" data-key="i" aria-label="i"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>i</em></span></button><button class="cap" type="button" data-key="l" aria-label="l"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>l</em></span></button><button class="cap" type="button" data-key="s" aria-label="s"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>s</em></span></button></div>
         <div class="sum">
-          <strong id="sum">3 keys instead of 11.</strong>
-          <div class="line"><code id="add">aka add nrd "npm run dev"</code><button class="copy" type="button" data-for="add">Copy</button></div>
+          <strong id="sum">5 keys instead of 36.</strong>
+          <div class="line"><code id="add">aka add fails 'npm test 2&gt;&amp;1 | grep -E "FAIL|Error"'</code><button class="copy" type="button" data-for="add">Copy</button></div>
           <p class="js">Press the keys in order to run it.</p>
         </div>
       </div>
-      <div class="term run" id="run" tabindex="0" role="region" aria-label="Terminal"><div><span class="d">$</span> <b>nrd</b></div><div><span class="d">&gt; app@1.0.0 dev</span></div><div><span class="d">&gt; vite</span></div><div></div><div>  <span class="g">VITE</span> ready in <b>214</b> ms</div><div>  <span class="g">➜</span>  Local: <span class="y">http://localhost:5173/</span></div></div>
+      <div class="term run" id="run" tabindex="0" role="region" aria-label="Terminal"><div><span class="d">$</span> <b>fails</b></div><div><span class="o">FAIL</span> src/cart.test.js</div><div>    <span class="y">TypeError:</span> cart.total is not a function</div><div><span class="o">FAIL</span> src/login.test.js</div><div>    <span class="y">TypeError:</span> res.json is not a function</div></div>
       <div class="sr" id="live" aria-live="polite"></div>
     </div>
   </section>
@@ -317,8 +319,8 @@
 <section class="more">
   <div class="row">
     <button class="cap" type="button" data-play="t-suggest" aria-label="Replay aka suggest"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>?</em></span></button>
-    <div><h3>It finds them for you</h3><p><code>aka suggest</code> reads your shell history on your machine and lists what you keep retyping. It even spots commands where only one word changes.</p></div>
-    <div class="term" id="t-suggest" tabindex="0" role="region" aria-label="aka suggest"><div><span class="d">$</span> <b>aka suggest</b></div><div><span class="d"> #  USED  COMMAND                       NAME</span></div><div> 1  9     kubectl logs "$1" -n prod     <span class="o">klnp</span></div><div> 2  6     docker compose up -d --build  <span class="o">dcudb</span></div><div>Add which?</div></div>
+    <div><h3>It learns from your agents</h3><p><code>aka suggest --agents</code> looks through your Claude Code and Codex sessions, and your own shell history, for long commands that keep coming back. It all happens on your machine.</p></div>
+    <div class="term" id="t-suggest" tabindex="0" role="region" aria-label="aka suggest"><div><span class="d">$</span> <b>aka suggest --agents</b></div><div><span class="d"> #  USED  COMMAND                                NAME</span></div><div> 1  31    npm test 2&gt;&amp;1 | grep -E "FAIL|Error"   <span class="o">nt2ge</span></div><div> 2  18    docker compose logs -f --tail=100 api  <span class="o">dclft</span></div><div> 3  12    gh run view --log-failed               <span class="o">grvl</span></div><div>Add which? <b>1=fails 2=logs</b></div></div>
   </div>
   <div class="row">
     <button class="cap" type="button" data-play="t-project" aria-label="Replay aka project"><span class="move"><img src="key.png" width="440" height="452" alt=""><em>t</em></span></button>
@@ -358,8 +360,8 @@
   // What the examples print. Anything else shows the full command it stands for.
   const outputs = {
     'git status': ['On branch <span class="g">main</span>', "Your branch is up to date with 'origin/main'.", '', 'nothing to commit, working tree clean'],
-    'npm run dev': ['<span class="d">&gt; app@1.0.0 dev</span>', '<span class="d">&gt; vite</span>', '', '  <span class="g">VITE</span> ready in <b>214</b> ms', '  <span class="g">➜</span>  Local: <span class="y">http://localhost:5173/</span>'],
-    'docker compose up': ['<span class="d">[+] Running 2/2</span>', ' <span class="g">✔</span> Container app-db-1   <span class="g">Created</span>', ' <span class="g">✔</span> Container app-web-1  <span class="g">Created</span>', 'Attaching to db-1, web-1', '<span class="y">web-1  |</span> Listening on port 3000'],
+    'npm test 2>&1 | grep -E "FAIL|Error"': ['<span class="o">FAIL</span> src/cart.test.js', '    <span class="y">TypeError:</span> cart.total is not a function', '<span class="o">FAIL</span> src/login.test.js', '    <span class="y">TypeError:</span> res.json is not a function'],
+    'docker compose logs -f --tail=100 api': ['<span class="y">api-1  |</span> Listening on port 3000', '<span class="y">api-1  |</span> GET /health <span class="g">200</span> in 3ms', '<span class="y">api-1  |</span> POST /login <span class="g">200</span> in 41ms', '<span class="y">api-1  |</span> GET /cart <span class="o">500</span> in 12ms'],
   };
 
   /* ---- naming: the rule `aka suggest` uses, the first letter or digit of each word, up to five ---- */
@@ -373,12 +375,16 @@
     return at;
   }
 
+  // Names a person would pick, for two of the examples: where each letter comes from, in order.
+  const picked = {};
+  for (const [command, at] of [['npm test 2>&1 | grep -E "FAIL|Error"', [25, 26, 27, 28, 6]], ['docker compose logs -f --tail=100 api', [15, 16, 17, 18]]]) picked[command] = at;
+
   let name = null, typed = '', turn = 0, quiet;
 
   function update({ play = false } = {}) {
-    const command = input.value, at = letters(command);
+    const command = input.value, at = picked[command] ?? letters(command);
     let html = '', from = 0;
-    for (const i of at) { html += esc(command.slice(from, i)) + '<b>' + command[i] + '</b>'; from = i + 1; }
+    for (const i of [...at].sort((a, b) => a - b)) { html += esc(command.slice(from, i)) + '<b>' + command[i] + '</b>'; from = i + 1; }
     ghost.innerHTML = html + esc(command.slice(from));
     ghost.scrollLeft = input.scrollLeft;
 
@@ -402,7 +408,8 @@
   /* ---- keys ---- */
   // Keeps the keys whose letter stays, so typing only moves what changed.
   function setKeys(next, all) {
-    const marks = [...ghost.querySelectorAll('b')], jobs = [];
+    const order = picked[input.value] ?? [], sorted = [...order].sort((a, b) => a - b), found = [...ghost.querySelectorAll('b')], jobs = [];
+    const marks = order.length ? order.map(i => found[sorted.indexOf(i)]) : found;
     while (keys.children.length > next.length) keys.lastChild.remove();
     keys.style.setProperty('--count', next.length);
     [...next].forEach((c, i) => {
